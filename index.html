@@ -348,6 +348,14 @@ FB.addSugg=o=>fs.collection('sugg').doc(o.id).set(o);
 FB.listenSugg=(cb,err)=>fs.collection('sugg').onSnapshot(s=>cb(s.docs.map(d=>({...d.data(),id:d.id}))),err);
 FB.delSugg=id=>fs.collection('sugg').doc(id).delete();
 
+/* ---- official pendency: private to the school that sent it and the office ---- */
+FB.addPend=async o=>{await fs.collection('pend').doc(o.id).set(o);
+  for(const k of ['pend_total','pend_c_'+o.cat.replace(/[^A-Za-z]/g,'')]){const ref=fs.doc('stats/'+k);try{await fs.runTransaction(async t=>{const s=await t.get(ref);t.set(ref,{n:(s.exists?s.data().n:0)+1})})}catch(e){}}};
+FB.listenPend=(cb,err,email)=>{const q=email?fs.collection('pend').where('by','==',email):fs.collection('pend');return q.onSnapshot(s=>cb(s.docs.map(d=>({...d.data(),id:d.id}))),err)};
+FB.updPend=(id,ch)=>fs.collection('pend').doc(id).update(ch);
+FB.delPend=id=>fs.collection('pend').doc(id).delete();
+FB.stat=async k=>{try{const s=await fs.doc('stats/'+k).get();return s.exists?s.data().n:0}catch(e){return 0}};
+
 /* ---- visits counter (one read and one write per visit) ---- */
 FB.visit=async()=>{
   const day=new Date(Date.now()+5.5*3600e3).toISOString().slice(0,10);const ref=fs.doc('stats/'+day);
@@ -661,6 +669,105 @@ function openAtt(){
     if(o.present+o.absent+o.leave>o.total){$('aerr').textContent='Present + Absent + On leave is more than the total.';return}
     const h=(a.hist||[]).filter(x=>!(x.date===o.date&&x.time===o.time));h.push(o);
     save('config',{...a,id:'att',...o,hist:h.slice(-60)});closeD();toast('Attendance saved')};
+  openD();
+}
+/* ---------- teachers' official pendency ---------- */
+const PCAT=['Time bound file','GPF','Schedule','MDM','Duty slip','Personal file','Salary','Arrears','Any other'];
+const PST=[['Pending','#c8371e'],['In process','#d27a14'],['Resolved','#2f8a4a']];
+const pcol=s=>(PST.find(x=>x[0]===s)||PST[0])[1];
+const pkey=c=>'pend_c_'+c.replace(/[^A-Za-z]/g,'');
+let PEND=[],pdSub='',pdErr='',pdTot=null,pdF={st:'all',cat:'all',q:''};
+const pendTile=()=>`<button data-pend="1" style="--c:#9c36b5;position:relative"><i>${svg('clipboard')}</i>Official Pendency${pdTot?`<sup>${pdTot}</sup>`:''}</button>`;
+async function pendTotals(){if(!(window.FB&&FB.ok))return {};const o={total:await FB.stat('pend_total')};for(const c of PCAT)o[c]=await FB.stat(pkey(c));pdTot=o.total||null;const b=document.querySelector('[data-pend] sup');if(b)b.textContent=pdTot||'';else if(pdTot)render();return o}
+function pendListen(){
+  if(!(window.FB&&FB.ok)||!FB.user)return;const key=isAdmin()?'admin':FB.user.email;if(pdSub===key)return;pdSub=key;PEND=[];
+  try{FB.listenPend(L=>{PEND=L;pdErr='';if($('pdlist'))pdFill()},()=>{pdSub='';pdErr='Could not load. Log in again.';if($('pdlist'))pdFill()},isAdmin()?null:FB.user.email)}catch(e){pdErr='Could not load.'}
+}
+function openPend(){
+  if(isAdmin())return pendAdmin();
+  if(mySid())return pendSchool();
+  $('dt').textContent='Teachers\u2019 Official Pendency';
+  $('dbody').innerHTML=`<p class="help" style="margin-top:0">Teachers and officials of Zone Trehgam can report their pending official work to the Zonal Education Office through their school login.</p><div id="pdpub"><div class="empty">Loading…</div></div>
+   <div class="acts" style="margin-top:12px"><button class="pri" id="pdlog">School login to submit</button></div>`;
+  $('pdlog').onclick=()=>openLogin('school');openD();
+  pendTotals().then(o=>{const el=$('pdpub');if(!el)return;el.innerHTML=`<div class="stats" style="margin-bottom:12px"><div class="stat hi" style="grid-column:1/-1"><b>${o.total||0}</b><span>Total pendency received</span></div></div>
+    <div class="list">${PCAT.map(c=>`<div class="row"><div class="m"><b>${esc(c)}</b></div><span class="amt">${o[c]||0}</span></div>`).join('')}</div>`});
+}
+function pendSchool(){
+  const sid=mySid();pendListen();
+  $('dt').textContent='Official Pendency';
+  $('dbody').innerHTML=`<p class="help" style="margin-top:0">A teacher of ${esc(sname(sid))} can report pending official work here. Only your school and the Zonal Office can see these.</p>
+   <div class="acts" style="margin-bottom:12px"><button class="pri" id="pdnew">+ Submit pendency</button></div>
+   <div class="sec" style="margin-top:0">Submitted by your school</div><div id="pdlist"></div>`;
+  $('pdnew').onclick=()=>pendForm();pdFill();openD();
+}
+function pdCard(x,adm){const d=new Date(x.at);
+  return `<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--panel)">
+   <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(x.name)}</b><div class="help" style="margin:2px 0 0">${esc([x.desig,x.place].filter(Boolean).join(' · '))}</div></div>
+   <span style="flex:none;font-size:12px;font-weight:700;color:#fff;background:${pcol(x.status)};border-radius:999px;padding:3px 10px">${esc(x.status||'Pending')}</span></div>
+   <div style="margin-top:8px"><span style="display:inline-block;background:#f3d9fa;color:#862e9c;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px">${esc(x.cat)}</span>${x.since?`<span class="help" style="margin-left:8px">pending since ${esc(fdate(x.since))}</span>`:''}</div>
+   ${x.details?`<p style="margin:8px 0 0;font-size:14px;white-space:pre-wrap">${esc(x.details)}</p>`:''}
+   ${x.reply?`<p style="margin:8px 0 0;font-size:14px;background:var(--bg);border-radius:10px;padding:8px 10px"><b>Zonal Office:</b> ${esc(x.reply)}</p>`:''}
+   <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><a href="tel:${esc(x.mobile)}" style="font-weight:700;text-decoration:none">📞 ${esc(x.mobile)}</a><span class="help" style="margin:0">${esc(isNaN(d)?'':d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}))}${adm?' · '+esc(sname(x.school)):''}</span><span style="flex:1"></span>
+   ${adm?`<button data-pdu="${esc(x.id)}" style="font-size:13px;padding:6px 10px;border-radius:10px">Update</button>`:''}</div></div>`}
+function pdFill(){
+  const box=$('pdlist');if(!box)return;if(pdErr){box.innerHTML=`<div class="empty">${esc(pdErr)}</div>`;return}
+  const adm=isAdmin();const q=pdF.q.toLowerCase();
+  const L=PEND.filter(x=>!adm||((pdF.st==='all'||(x.status||'Pending')===pdF.st)&&(pdF.cat==='all'||x.cat===pdF.cat)&&(!q||[x.name,x.place,x.mobile,x.details,sname(x.school)].join(' ').toLowerCase().includes(q)))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  if($('pdcount'))$('pdcount').textContent=`${PEND.length} received · ${PEND.filter(x=>(x.status||'Pending')==='Pending').length} pending · ${PEND.filter(x=>x.status==='In process').length} in process · ${PEND.filter(x=>x.status==='Resolved').length} resolved`;
+  box.innerHTML=L.length?L.map(x=>pdCard(x,adm)).join(''):`<div class="empty">${PEND.length?'Nothing matches.':'Nothing submitted yet.'}</div>`;
+  box.querySelectorAll('[data-pdu]').forEach(b=>b.onclick=()=>pendUpd(b.dataset.pdu));
+}
+function pendForm(){
+  const sid=mySid();if(!sid)return;const staff=S.staff.filter(x=>x.school===sid);
+  $('dt').textContent='Submit pendency';
+  $('dbody').innerHTML=`<form id="pdf">
+   ${field({k:'pdcat',l:'Pendency related to',t:'select',o:[['',''],...PCAT.map(c=>[c,c])],req:1})}
+   ${field({k:'pdname',l:'Name of teacher / official',t:'text',req:1,dl:staff.map(x=>x.name).sort()})}
+   <div class="two">${field({k:'pddesig',l:'Designation (optional)',t:'text',dl:DESIG})}${field({k:'pdmob',l:'Mobile number',t:'tel',req:1})}</div>
+   ${field({k:'pdplace',l:'Place of posting',t:'text',req:1},sname(sid))}
+   ${field({k:'pdsince',l:'Pending since (optional)',t:'date'})}
+   ${field({k:'pddet',l:'Details of the pending work',t:'textarea',req:1})}
+   <p class="err" id="pderr"></p>
+   <div class="acts"><button type="button" id="pdx">Cancel</button><button class="pri" id="pds">Submit</button></div></form>`;
+  const m=$('f_pdmob');m.inputMode='numeric';m.placeholder='10-digit mobile number';$('f_pddet').maxLength=1500;$('f_pddet').style.height='110px';
+  $('f_pdname').onchange=()=>{const x=staff.find(s=>s.name===$('f_pdname').value);if(x){if(x.phone&&!$('f_pdmob').value)$('f_pdmob').value=x.phone;if(x.desig&&!$('f_pddesig').value)$('f_pddesig').value=x.desig}};
+  $('pdx').onclick=pendSchool;
+  $('pdf').onsubmit=async e=>{e.preventDefault();const v=k=>$('f_'+k).value.trim();const err=$('pderr');
+    const mob=v('pdmob').replace(/[\s-]/g,'').replace(/^(\+?91|0)(?=\d{10}$)/,'');
+    if(!v('pdcat')){err.textContent='Choose what the pendency is related to.';return}
+    if(v('pdname').length<3){err.textContent='Write the full name.';return}
+    if(!/^[6-9]\d{9}$/.test(mob)){err.textContent='Enter a correct 10-digit mobile number.';return}
+    if(v('pddet').length<5){err.textContent='Write a few words about the pending work.';return}
+    if(v('pdsince')&&v('pdsince')>today()){err.textContent='"Pending since" can\u2019t be a future date.';return}
+    const o={id:uid(),school:sid,cat:v('pdcat'),name:v('pdname'),desig:v('pddesig'),mobile:mob,place:v('pdplace'),since:v('pdsince'),details:v('pddet'),at:new Date().toISOString(),by:FB.user.email,status:'Pending'};
+    $('pds').disabled=true;$('pds').textContent='Submitting…';
+    try{await FB.addPend(o);toast('Pendency submitted to Zonal Office');pendTotals();pendSchool()}
+    catch(x){$('pds').disabled=false;$('pds').textContent='Submit';err.textContent='Could not submit. Check the internet and try again.'}};
+  openD();
+}
+function pendAdmin(){
+  pendListen();
+  $('dt').textContent='Official Pendency (admin)';
+  $('dbody').innerHTML=`<p class="help" id="pdcount" style="margin-top:0"></p>
+   <div style="display:flex;gap:8px;margin-bottom:8px"><select id="pdst" style="flex:1;min-width:0;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--panel)"><option value="all">All status</option>${PST.map(([s])=>`<option ${pdF.st===s?'selected':''}>${s}</option>`).join('')}</select>
+   <select id="pdc" style="flex:1;min-width:0;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--panel)"><option value="all">All types</option>${PCAT.map(c=>`<option ${pdF.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+   <input class="search" id="pdq" type="search" placeholder="Search name, school, mobile" value="${esc(pdF.q)}" style="margin-bottom:10px">
+   <div id="pdlist"></div><p class="err" id="pderr"></p><div class="acts"><button class="pri" id="pddl">Download list</button></div>`;
+  $('pdst').onchange=e=>{pdF.st=e.target.value;pdFill()};$('pdc').onchange=e=>{pdF.cat=e.target.value;pdFill()};$('pdq').oninput=e=>{pdF.q=e.target.value;pdFill()};
+  $('pddl').onclick=async()=>{if(!PEND.length){$('pderr').textContent='Nothing received yet.';return}
+    const rows=[...PEND].sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(x=>[new Date(x.at).toLocaleString('en-IN'),x.cat,x.name,x.desig,x.place,sname(x.school),x.mobile,fdate(x.since),x.details,x.status||'Pending',x.reply]);
+    try{await dls.save({filename:'Zone Trehgam - Official pendency - '+today()+'.csv',data:toCsv(['Received on','Related to','Name','Designation','Place of posting','School','Mobile','Pending since','Details','Status','Office remarks'],rows)});toast('Downloaded')}catch(e){$('pderr').textContent='Could not download.'}};
+  pdFill();openD();
+}
+function pendUpd(id){
+  const x=PEND.find(p=>p.id===id);if(!x||!isAdmin())return;
+  $('dt').textContent='Update pendency';
+  $('dbody').innerHTML=`${pdCard(x,false)}<form id="puf">${field({k:'pust',l:'Status',t:'select',o:PST.map(([s])=>[s,s])},x.status||'Pending')}${field({k:'purep',l:'Remarks for the teacher (shown to the school)',t:'textarea'},x.reply||'')}
+   <p class="err" id="puerr"></p><div class="acts"><button type="button" class="dan" id="pudel">Delete</button><button type="button" id="pux">Back</button><button class="pri">Save</button></div></form>`;
+  $('pux').onclick=pendAdmin;
+  $('pudel').onclick=()=>confirmD('Delete pendency',`The entry of ${esc(x.name)} will be removed.`,'Delete',async()=>{try{await FB.delPend(id);toast('Deleted')}catch(e){toast('Could not delete')}pendAdmin()},()=>pendUpd(id));
+  $('puf').onsubmit=async e=>{e.preventDefault();try{await FB.updPend(id,{status:$('f_pust').value,reply:$('f_purep').value.trim(),upd:new Date().toISOString()});toast('Saved');pendAdmin()}catch(x){$('puerr').textContent='Could not save. Check the internet.'}};
   openD();
 }
 /* ---------- cultural activities ---------- */
@@ -1312,7 +1419,7 @@ function vHome(){
     tile('data-go="mdm"','mdm','MDM Section',C.saff),
     tile('data-go="schools"','schools','Schools',C.red,S.schools.length),
     tile('data-go="establishment"','establishment','Establish&shy;ment',C.blue,S.staff.length),
-    tile('data-search="1"','search','Search school / official','#0b7285'),infoTile(),ecTile(),inspTile(),ctTile(),meetTile(),jkTile(),onlineTile(),dlTile(),suggTile()])+
+    tile('data-search="1"','search','Search school / official','#0b7285'),pendTile(),infoTile(),ecTile(),inspTile(),ctTile(),meetTile(),jkTile(),onlineTile(),dlTile(),suggTile()])+
   grp('Schools',C.red,[
     ...CATS.map(([c,n],i)=>tile(`data-cat="${c}"`,['one','two','three','four'][i],n,C.red,S.schools.filter(s=>s.cat===c).length)),
     tile('data-cat="all"','schools','All schools',C.red),
@@ -1393,7 +1500,7 @@ function vMyHome(){
     T('photos','photos','Photos',C.red,(s.photos||[]).length||''),
     T('mdm','cal','MDM reports',C.red),
     tile('data-go="mdm"','cal','MDM monthly',C.red)])+
-  grp('Apps &amp; account',C.slate,[infoTile(),ecTile(),inspTile(),ctTile(),tile('data-search="1"','search','Search','#0b7285'),meetTile(),jkTile(),dlTile(),onlineTile(),suggTile(),tile('data-out="1"','out','Sign out',C.ink)]);
+  grp('Apps &amp; account',C.slate,[pendTile(),infoTile(),ecTile(),inspTile(),ctTile(),tile('data-search="1"','search','Search','#0b7285'),meetTile(),jkTile(),dlTile(),onlineTile(),suggTile(),tile('data-out="1"','out','Sign out',C.ink)]);
 }
 
 function vAccounts(){
@@ -1972,6 +2079,7 @@ document.addEventListener('click',e=>{
   if(d.econ){openEcon();return}
   if(d.insp){openInsp();return}
   if(d.cult){openCult();return}
+  if(d.pend){openPend();return}
   if(d.online){openOnline();return}
   if(d.dl){openDownloads();return}
   if(d.go==='establishment'&&!sess){openOffice();return}
@@ -2031,7 +2139,7 @@ if(cl?.use){
     }).catch(()=>{ready=true;render()});
     cl.use('assets').then(a=>{assets=a}).catch(()=>{});
     cl.use('downloads').then(d=>{dls=d}).catch(()=>{});
-    if(window.FB&&FB.ok){FB.onAuth=()=>{sessFromAuth();if(isAdmin())loadSugg()};FB.onData=()=>sessFromAuth();if(FB.authKnown)sessFromAuth();FB.visit().then(n=>setOnline(n))}
+    if(window.FB&&FB.ok){FB.onAuth=()=>{sessFromAuth();if(isAdmin())loadSugg();pdSub=''};FB.onData=()=>sessFromAuth();if(FB.authKnown)sessFromAuth();FB.visit().then(n=>setOnline(n));pendTotals()}
   }catch(e){ready=true;render()}
   setTimeout(()=>{if(!ready&&!db){ready=true;render()}},15000);
 }
