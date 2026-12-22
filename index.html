@@ -359,6 +359,14 @@ FB.updPend=(id,ch)=>fs.collection('pend').doc(id).update(ch);
 FB.delPend=id=>fs.collection('pend').doc(id).delete();
 FB.stat=async k=>{try{const s=await fs.doc('stats/'+k).get();return s.exists?s.data().n:0}catch(e){return 0}};
 
+/* ---- grievance cell: anyone may send; only the office lists them; the sender checks by reference number ---- */
+FB.bump=async k=>{const ref=fs.doc('stats/'+k);try{await fs.runTransaction(async t=>{const s=await t.get(ref);t.set(ref,{n:(s.exists?s.data().n:0)+1})})}catch(e){}};
+FB.addGriev=async o=>{await fs.collection('griev').doc(o.id).set(o);await FB.bump('griev_total')};
+FB.getGriev=async id=>{const s=await fs.collection('griev').doc(id).get();return s.exists?{...s.data(),id:s.id}:null};
+FB.listenGriev=(cb,err)=>fs.collection('griev').onSnapshot(s=>cb(s.docs.map(d=>({...d.data(),id:d.id}))),err);
+FB.updGriev=(id,ch)=>fs.collection('griev').doc(id).update(ch);
+FB.delGriev=id=>fs.collection('griev').doc(id).delete();
+
 /* ---- visits counter (one read and one write per visit) ---- */
 FB.visit=async()=>{
   const day=new Date(Date.now()+5.5*3600e3).toISOString().slice(0,10);const ref=fs.doc('stats/'+day);
@@ -672,6 +680,132 @@ function openAtt(){
     if(o.present+o.absent+o.leave>o.total){$('aerr').textContent='Present + Absent + On leave is more than the total.';return}
     const h=(a.hist||[]).filter(x=>!(x.date===o.date&&x.time===o.time));h.push(o);
     save('config',{...a,id:'att',...o,hist:h.slice(-60)});closeD();toast('Attendance saved')};
+  openD();
+}
+/* ---------- grievance cell ---------- */
+const GCAT=['Teacher / staff','School functioning','Mid-Day Meal','Salary / GPF / pension','Admission / certificate','Building / facilities','Scholarship','Other'];
+const GST=[['Open','#c8371e'],['In process','#d27a14'],['Resolved','#2f8a4a'],['Closed','#55606e']];
+const gcol=s=>(GST.find(x=>x[0]===s)||GST[0])[1];
+let GRV=[],gvSub=false,gvErr='',gvTot=null,gvF={st:'all',cat:'all',q:''};
+const gcfg=()=>S.config.find(x=>x.id==='griev')||{};
+const waNum=()=>{const n=String(gcfg().wa||'').replace(/\D/g,'').replace(/^0+/,'');return n.length===10?'91'+n:n.length===12&&n.startsWith('91')?n:''};
+const grefNew=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let r='GR-';const b=crypto.getRandomValues(new Uint8Array(8));for(const x of b)r+=a[x%a.length];return r};
+const grievTile=()=>`<button data-griev="1" style="--c:#c2255c;position:relative"><i>${svg('chat')}</i>Grievance Cell${gvTot?`<sup>${gvTot}</sup>`:''}</button>`;
+async function grievTotals(){if(!(window.FB&&FB.ok))return {};const o={total:await FB.stat('griev_total'),done:await FB.stat('griev_done')};gvTot=o.total||null;const b=document.querySelector('[data-griev] sup');if(b)b.textContent=gvTot||'';else if(gvTot)render();return o}
+function grievMsg(o){return `*Grievance – Zonal Education Office Trehgam*\nRef: ${o.id}\nName: ${o.name}\nMobile: ${o.mobile}\nRelated to: ${o.cat}${o.school?`\nSchool: ${o.school}`:''}${o.place?`\nPlace: ${o.place}`:''}\n\n${o.text}`}
+function openGriev(){
+  if(isAdmin())return grievAdmin();
+  $('dt').textContent='Grievance Cell';
+  $('dbody').innerHTML=`<p class="help" style="margin-top:0">Parents, students, teachers and the public can register a grievance with the Zonal Education Office, Trehgam. You get a reference number to check its status.</p>
+   <div class="stats" style="margin-bottom:12px" id="gvst"><div class="stat hi"><b>…</b><span>Grievances received</span></div><div class="stat"><b>…</b><span>Resolved</span></div></div>
+   <div class="acts" style="flex-direction:column;gap:10px"><button class="pri" id="gvnew" style="width:100%;min-height:50px;flex:none">Register a grievance</button><button id="gvchk" style="width:100%;min-height:50px;flex:none">Check status with reference number</button></div>`;
+  $('gvnew').onclick=grievForm;$('gvchk').onclick=grievCheck;openD();
+  grievTotals().then(o=>{const el=$('gvst');if(el)el.innerHTML=`<div class="stat hi"><b>${o.total||0}</b><span>Grievances received</span></div><div class="stat"><b>${o.done||0}</b><span>Resolved</span></div>`});
+}
+function grievForm(){
+  $('dt').textContent='Register a grievance';
+  $('dbody').innerHTML=`<form id="gvf">
+   ${field({k:'gvname',l:'Your name',t:'text',req:1})}
+   ${field({k:'gvmob',l:'Mobile number',t:'tel',req:1})}
+   ${field({k:'gvcat',l:'Grievance related to',t:'select',o:[['',''],...GCAT.map(c=>[c,c])],req:1})}
+   <div class="two">${field({k:'gvsch',l:'School (optional)',t:'text',dl:S.schools.map(s=>s.name).sort()})}${field({k:'gvplace',l:'Village / place (optional)',t:'text'})}</div>
+   ${field({k:'gvtext',l:'Your grievance',t:'textarea',req:1})}
+   <p class="help" id="gvc" style="margin-top:-6px;text-align:right">0 / 1500</p>
+   <p class="err" id="gverr"></p>
+   <div class="acts"><button type="button" id="gvx">Back</button><button class="pri" id="gvs">Submit grievance</button></div></form>`;
+  const m=$('f_gvmob');m.inputMode='numeric';m.maxLength=16;m.placeholder='10-digit mobile number';
+  const t=$('f_gvtext');t.maxLength=1500;t.style.height='130px';t.oninput=()=>$('gvc').textContent=t.value.length+' / 1500';
+  $('gvx').onclick=openGriev;
+  $('gvf').onsubmit=async e=>{e.preventDefault();const v=k=>$('f_'+k).value.trim();const err=$('gverr');
+    const mob=v('gvmob').replace(/[\s-]/g,'').replace(/^(\+?91|0)(?=\d{10}$)/,'');
+    if(v('gvname').length<3){err.textContent='Please write your full name.';return}
+    if(!/^[6-9]\d{9}$/.test(mob)){err.textContent='Please enter a correct 10-digit mobile number.';return}
+    if(!v('gvcat')){err.textContent='Choose what the grievance is related to.';return}
+    if(v('gvtext').length<10){err.textContent='Please describe your grievance (at least a few words).';return}
+    const o={id:grefNew(),name:v('gvname'),mobile:mob,cat:v('gvcat'),school:v('gvsch'),place:v('gvplace'),text:v('gvtext'),at:new Date().toISOString(),status:'Open'};
+    $('gvs').disabled=true;$('gvs').textContent='Submitting…';
+    try{await FB.addGriev(o)}catch(x){$('gvs').disabled=false;$('gvs').textContent='Submit grievance';err.textContent='Could not submit. Check the internet and try again.';return}
+    grievTotals();grievDone(o)};
+  openD();
+}
+function grievDone(o){
+  const wa=waNum();const msg=grievMsg(o);
+  $('dt').textContent='Grievance registered';
+  $('dbody').innerHTML=`<div style="text-align:center;padding:8px 0 4px"><div style="font-size:15px">Your reference number</div>
+   <div class="en" style="font-size:30px;font-weight:800;letter-spacing:1px;color:var(--acc);margin:6px 0;user-select:all">${esc(o.id)}</div>
+   <p class="help">Please note it down. Use it with <b>Check status</b> to see the office's reply.</p></div>
+   ${wa&&gcfg().on!==false?`<div class="box" style="margin-top:6px"><h4>Also send it to the office</h4><p class="help" style="margin:0 0 10px">This opens your WhatsApp or SMS app with the message ready — just tap Send.</p>
+    <a href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" style="display:block;text-align:center;background:#25d366;color:#fff;font-weight:700;padding:13px;border-radius:14px;text-decoration:none;margin-bottom:8px">Send on WhatsApp</a>
+    <a href="sms:+${wa}?body=${encodeURIComponent(msg)}" style="display:block;text-align:center;border:2px solid var(--acc);color:var(--acc);font-weight:700;padding:11px;border-radius:14px;text-decoration:none">Send as text message (SMS)</a></div>`:''}
+   <div class="acts" style="margin-top:12px"><button id="gvcopy">Copy number</button><button class="pri" id="gvok">Done</button></div>`;
+  $('gvok').onclick=closeD;$('gvcopy').onclick=async()=>{try{await navigator.clipboard.writeText(o.id);toast('Copied')}catch(e){toast(o.id)}};
+  openD();
+}
+function grievCheck(){
+  $('dt').textContent='Check grievance status';
+  $('dbody').innerHTML=`<form id="gcf">${field({k:'gcref',l:'Reference number',t:'text',req:1})}<p class="err" id="gcerr"></p>
+   <div class="acts"><button type="button" id="gcx">Back</button><button class="pri">Check</button></div></form><div id="gcout"></div>`;
+  $('f_gcref').placeholder='GR-XXXXXXXX';$('f_gcref').autocapitalize='characters';
+  $('gcx').onclick=openGriev;
+  $('gcf').onsubmit=async e=>{e.preventDefault();let r=$('f_gcref').value.trim().toUpperCase().replace(/\s/g,'');if(r&&!r.startsWith('GR-'))r='GR-'+r.replace(/^GR/,'');
+    $('gcerr').textContent='';$('gcout').innerHTML='<div class="empty">Checking…</div>';
+    let g=null;try{g=await FB.getGriev(r)}catch(x){}
+    if(!g){$('gcout').innerHTML='';$('gcerr').textContent='No grievance found with that reference number.';return}
+    $('gcout').innerHTML=`<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;background:var(--panel)">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(g.cat)}</b><span style="font-size:12px;font-weight:700;color:#fff;background:${gcol(g.status)};border-radius:999px;padding:3px 10px;white-space:nowrap">${esc(g.status)}</span></div>
+      <div class="help" style="margin:4px 0 0">Registered ${esc(new Date(g.at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}))}</div>
+      ${g.reply?`<p style="margin:10px 0 0;font-size:14px;background:var(--bg);border-radius:10px;padding:8px 10px;white-space:pre-wrap"><b>Reply from the office:</b> ${esc(g.reply)}</p>`:'<p class="help" style="margin:10px 0 0">No reply yet.</p>'}</div>`};
+  openD();
+}
+function gvListen(){if(gvSub||!isAdmin()||!(window.FB&&FB.ok))return;gvSub=true;
+  try{FB.listenGriev(L=>{GRV=L;gvErr='';if($('gvlist'))gvFill()},()=>{gvSub=false;gvErr='Could not load. Log in again as admin.';if($('gvlist'))gvFill()})}catch(e){gvErr='Could not load.'}}
+function gvFill(){
+  const box=$('gvlist');if(!box)return;if(gvErr){box.innerHTML=`<div class="empty">${esc(gvErr)}</div>`;return}
+  const q=gvF.q.toLowerCase();
+  const L=GRV.filter(x=>(gvF.st==='all'||x.status===gvF.st)&&(gvF.cat==='all'||x.cat===gvF.cat)&&(!q||[x.id,x.name,x.mobile,x.school,x.place,x.text].join(' ').toLowerCase().includes(q))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  if($('gvcount'))$('gvcount').textContent=`${GRV.length} received · `+GST.map(([s])=>`${GRV.filter(x=>x.status===s).length} ${s.toLowerCase()}`).join(' · ');
+  box.innerHTML=L.length?L.map(x=>`<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--panel)">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(x.name)}</b><div class="help" style="margin:2px 0 0">${esc([x.id,x.school,x.place].filter(Boolean).join(' · '))}</div></div>
+    <span style="flex:none;font-size:12px;font-weight:700;color:#fff;background:${gcol(x.status)};border-radius:999px;padding:3px 10px">${esc(x.status)}</span></div>
+    <div style="margin-top:8px"><span style="display:inline-block;background:#ffdeeb;color:#a61e4d;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px">${esc(x.cat)}</span></div>
+    <p style="margin:8px 0 0;font-size:14px;white-space:pre-wrap">${esc(x.text)}</p>
+    ${x.reply?`<p style="margin:8px 0 0;font-size:14px;background:var(--bg);border-radius:10px;padding:8px 10px"><b>Reply:</b> ${esc(x.reply)}</p>`:''}
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><a href="tel:${esc(x.mobile)}" style="font-weight:700;text-decoration:none">📞 ${esc(x.mobile)}</a>
+    <a href="https://wa.me/91${esc(x.mobile)}?text=${encodeURIComponent('Zonal Education Office Trehgam – your grievance '+x.id+': ')}" target="_blank" rel="noopener" style="font-weight:700;text-decoration:none;color:#1a9e4b">WhatsApp</a>
+    <span class="help" style="margin:0">${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}</span><span style="flex:1"></span>
+    <button data-gvu="${esc(x.id)}" style="font-size:13px;padding:6px 10px;border-radius:10px">Update</button></div></div>`).join('')
+    :`<div class="empty">${GRV.length?'Nothing matches.':'No grievances received yet.'}</div>`;
+  box.querySelectorAll('[data-gvu]').forEach(b=>b.onclick=()=>grievUpd(b.dataset.gvu));
+}
+function grievAdmin(){
+  gvListen();const c=gcfg();
+  $('dt').textContent='Grievance Cell (admin)';
+  $('dbody').innerHTML=`<div class="box" style="margin-top:0"><h4>WhatsApp / SMS number of the cell</h4><p class="help" style="margin:0 0 8px">${waNum()?`People are offered to send their grievance to <b>+${esc(waNum())}</b>.`:'Not set — grievances are only saved in the app.'}</p><div class="acts"><button id="gvset">${waNum()?'Change number':'Set number'}</button></div></div>
+   <p class="help" id="gvcount"></p>
+   <div style="display:flex;gap:8px;margin-bottom:8px"><select id="gvfs" style="flex:1;min-width:0;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--panel)"><option value="all">All status</option>${GST.map(([s])=>`<option ${gvF.st===s?'selected':''}>${s}</option>`).join('')}</select>
+   <select id="gvfc" style="flex:1;min-width:0;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--panel)"><option value="all">All types</option>${GCAT.map(x=>`<option ${gvF.cat===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+   <input class="search" id="gvq" type="search" placeholder="Search name, mobile, reference" value="${esc(gvF.q)}" style="margin-bottom:10px">
+   <div id="gvlist"></div><p class="err" id="gverr2"></p><div class="acts"><button class="pri" id="gvdl">Download list</button></div>`;
+  $('gvfs').onchange=e=>{gvF.st=e.target.value;gvFill()};$('gvfc').onchange=e=>{gvF.cat=e.target.value;gvFill()};$('gvq').oninput=e=>{gvF.q=e.target.value;gvFill()};
+  $('gvset').onclick=()=>formD('Grievance cell number',[{k:'wa',l:'WhatsApp / mobile number',t:'tel',req:1},{k:'on',l:'Offer WhatsApp / SMS after submitting',t:'select',o:[['yes','Yes'],['no','No']]}],{wa:c.wa||'',on:c.on===false?'no':'yes'},async o=>{
+    const n=String(o.wa).replace(/[\s-]/g,'').replace(/^(\+?91|0)(?=\d{10}$)/,'');if(!/^[6-9]\d{9}$/.test(n))return 'Enter a correct 10-digit mobile number.';
+    await save('config',{id:'griev',wa:n,on:o.on!=='no'});toast('Number saved');grievAdmin()},null,grievAdmin);
+  $('gvdl').onclick=async()=>{if(!GRV.length){$('gverr2').textContent='Nothing received yet.';return}
+    const rows=[...GRV].sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(x=>[x.id,new Date(x.at).toLocaleString('en-IN'),x.name,x.mobile,x.cat,x.school,x.place,x.text,x.status,x.reply]);
+    try{await dls.save({filename:'Zone Trehgam - Grievances - '+today()+'.csv',data:toCsv(['Reference','Received on','Name','Mobile','Related to','School','Place','Grievance','Status','Reply'],rows)});toast('Downloaded')}catch(e){$('gverr2').textContent='Could not download.'}};
+  gvFill();openD();
+}
+function grievUpd(id){
+  const x=GRV.find(g=>g.id===id);if(!x||!isAdmin())return;
+  $('dt').textContent='Update '+x.id;
+  $('dbody').innerHTML=`<p style="margin-top:0"><b>${esc(x.name)}</b> · ${esc(x.mobile)}<br><span class="help">${esc(x.cat)}${x.school?' · '+esc(x.school):''}</span></p><p style="white-space:pre-wrap;font-size:14px">${esc(x.text)}</p>
+   <form id="guf">${field({k:'gust',l:'Status',t:'select',o:GST.map(([s])=>[s,s])},x.status)}${field({k:'gurep',l:'Reply (the person sees it with their reference number)',t:'textarea'},x.reply||'')}
+   <p class="err" id="guerr"></p><div class="acts"><button type="button" class="dan" id="gudel">Delete</button><button type="button" id="gux">Back</button><button class="pri">Save</button></div></form>`;
+  $('gux').onclick=grievAdmin;
+  $('gudel').onclick=()=>confirmD('Delete grievance',`${esc(x.id)} from ${esc(x.name)} will be removed.`,'Delete',async()=>{try{await FB.delGriev(id);toast('Deleted')}catch(e){toast('Could not delete')}grievAdmin()},()=>grievUpd(id));
+  $('guf').onsubmit=async e=>{e.preventDefault();const st=$('f_gust').value;
+    try{await FB.updGriev(id,{status:st,reply:$('f_gurep').value.trim(),upd:new Date().toISOString(),...(st==='Resolved'&&!x.counted?{counted:true}:{})});if(st==='Resolved'&&!x.counted)FB.bump('griev_done');toast('Saved');grievAdmin()}
+    catch(z){$('guerr').textContent='Could not save. Check the internet.'}};
   openD();
 }
 /* ---------- teachers' official pendency ---------- */
@@ -1422,7 +1556,7 @@ function vHome(){
     tile('data-go="mdm"','mdm','MDM Section',C.saff),
     tile('data-go="schools"','schools','Schools',C.red,S.schools.length),
     tile('data-go="establishment"','establishment','Establish&shy;ment',C.blue,S.staff.length),
-    tile('data-search="1"','search','Search school / official','#0b7285'),pendTile(),infoTile(),ecTile(),inspTile(),ctTile(),meetTile(),jkTile(),onlineTile(),dlTile(),suggTile()])+
+    tile('data-search="1"','search','Search school / official','#0b7285'),grievTile(),pendTile(),infoTile(),ecTile(),inspTile(),ctTile(),meetTile(),jkTile(),onlineTile(),dlTile(),suggTile()])+
   grp('Schools',C.red,[
     ...CATS.map(([c,n],i)=>tile(`data-cat="${c}"`,['one','two','three','four'][i],n,C.red,S.schools.filter(s=>s.cat===c).length)),
     tile('data-cat="all"','schools','All schools',C.red),
@@ -1503,7 +1637,7 @@ function vMyHome(){
     T('photos','photos','Photos',C.red,(s.photos||[]).length||''),
     T('mdm','cal','MDM reports',C.red),
     tile('data-go="mdm"','cal','MDM monthly',C.red)])+
-  grp('Apps &amp; account',C.slate,[pendTile(),infoTile(),ecTile(),inspTile(),ctTile(),tile('data-search="1"','search','Search','#0b7285'),meetTile(),jkTile(),dlTile(),onlineTile(),suggTile(),tile('data-out="1"','out','Sign out',C.ink)]);
+  grp('Apps &amp; account',C.slate,[pendTile(),grievTile(),infoTile(),ecTile(),inspTile(),ctTile(),tile('data-search="1"','search','Search','#0b7285'),meetTile(),jkTile(),dlTile(),onlineTile(),suggTile(),tile('data-out="1"','out','Sign out',C.ink)]);
 }
 
 function vAccounts(){
@@ -1914,6 +2048,14 @@ const facOk=(s,k)=>{if(!k||k==='all')return true;const f=FAC.find(x=>x[0]===k);r
 const REP={
  schools:{t:'Schools',g:[[2,'Sub-section'],[8,'Village'],[15,'Building condition']],sum:[11,12,13],f:['cat','pend','fac','fac2'],cols:['School ID','School name','Sub-section','UDISE code','HOI','HOI designation','Phone','Email','Village','Year est.','Medium','Boys','Girls','Total students','Building','Building condition','Dilapidated buildings','Unsafe buildings','Classrooms','Other rooms','Toilets (boys)','Toilets (girls)','Drinking water','Electricity','Ramp','MDM kitchen shed','Library','Science lab','STEM lab','Astrophysics lab','Computers','ICT / smart class','Playground','Boundary wall','Land (kanals)','Building remarks','Staff posted','Profile filled','Login PIN set'],
   rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.pend==='all'||(o.pend==='yes')===!!(s.pending||!s.cat))&&facOk(s,o.fac)&&facOk(s,o.fac2)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const b=s.bld||{};return [s.sid,s.name,catName(s.cat),s.udise,s.head,s.hoiDesig,s.phone,s.email,s.village,s.est,s.medium,num(s.boys),num(s.girls),studs(s),b.own,b.cond,b.dilap,b.unsafe,b.rooms,b.other,b.tb,b.tg,b.water,b.power,b.ramp,b.kitchen,b.library,b.lab,b.stem,b.astro,b.computers,b.ict,b.ground,b.wall,b.land,b.remarks,S.staff.filter(x=>x.school===s.id).length,s.pending||!s.cat?'No':'Yes',s.cred?'Yes':'No']})},
+ bldg:{t:'School building & facilities',get g(){return [[2,'Sub-section'],...BLD.map((f,i)=>[3+i,f.l]).filter(([i])=>BLD[i-3].t==='select')]},get sum(){return BLD.map((f,i)=>f.t==='number'?3+i:-1).filter(i=>i>0)},f:['cat','school','fac','fac2'],
+  cols:()=>['School','UDISE','Sub-section',...BLD.map(f=>f.l)],
+  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.school==='all'||s.id===o.school)&&facOk(s,o.fac)&&facOk(s,o.fac2)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const b=s.bld||{};return [s.name,s.udise,catName(s.cat),...BLD.map(f=>{const v=b[f.k];return v===undefined||v===''?'':f.t==='number'?num(v):v})]})},
+ bldsum:{t:'Building facilities — zone summary',g:[[0,'Sub-section']],sum:[],f:['cat'],cols:['Sub-section','Facility','Yes / complete','No','Partial','Not filled'],
+  rows:o=>{const out=[];CATS.filter(([c])=>o.cat==='all'||o.cat===c).forEach(([c,n])=>{const sc=S.schools.filter(s=>s.cat===c);if(!sc.length)return;
+    BLD.filter(f=>f.t==='select'&&(f.o===YN||f.k==='wall')).forEach(f=>{let y=0,no=0,p=0,nf=0;sc.forEach(s=>{const v=(s.bld||{})[f.k];if(v==='Yes'||v==='Complete')y++;else if(v==='No'||v==='None')no++;else if(v==='Partial')p++;else nf++});out.push([n,f.l,y,no,f.k==='wall'?p:'',nf])});
+    [['dilap','Schools with dilapidated buildings'],['unsafe','Schools with unsafe buildings']].forEach(([k,l])=>{let y=0,nf=0;sc.forEach(s=>{const v=(s.bld||{})[k];if(v===undefined||v==='')nf++;else if(num(v)>0)y++});out.push([n,l,y,sc.length-y-nf,'',nf])});
+    const cnd={};sc.forEach(s=>{const v=(s.bld||{}).cond||'';cnd[v]=(cnd[v]||0)+1});['Good','Needs minor repair','Needs major repair','Unsafe'].forEach(k=>out.push([n,'Condition: '+k,cnd[k]||0,'','','']))});return out}},
  staff:{t:'Teachers & staff',g:[[4,'School (place of posting)'],[1,'Designation'],[6,'Sub-section'],[13,'Status']],f:['cat','school','desig','status'],cols:['Name','Designation','Subject','Section (ZEO office)','Place of posting','School UDISE','Sub-section','Employee ID','Phone','Qualification','Date of birth','Date of joining','Retirement (60 yrs)','Status'],
   rows:o=>S.staff.filter(x=>{const sc=school(x.school);const g=(SF.find(f=>f[0]===o.desig)||SF[0])[2];return (o.school==='all'||(o.school==='zone'?!x.school:x.school===o.school))&&(o.cat==='all'||sc?.cat===o.cat)&&g(x)&&(o.status==='all'||(x.status||'Regular')===o.status)}).sort((a,b)=>placeName(a.school).localeCompare(placeName(b.school))||a.name.localeCompare(b.name)).map(x=>{const sc=school(x.school);let ret='';if(x.dob){const d=new Date(x.dob+'T00:00');if(!isNaN(d)){d.setFullYear(d.getFullYear()+60);ret=d.toISOString().slice(0,10)}}return [x.name,x.desig,x.subject,x.section,placeName(x.school),sc?.udise,catName(sc?.cat),x.empid,x.phone,x.qual,fdate(x.dob),fdate(x.doj),fdate(ret),x.status||'Regular']})},
  students:{t:'Students (one row per school)',g:[[2,'Sub-section']],sumFrom:3,f:['cat','school'],cols:()=>['School','UDISE','Sub-section',...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[`${c==='KG'?'KG':'Class '+c} boys`,`${c==='KG'?'KG':'Class '+c} girls`]),'Total boys','Total girls','Total','CWSN','SC/ST'],
@@ -1937,7 +2079,7 @@ const toCsv=(cols,rows)=>'\ufeff'+[cols,...rows].map(r=>r.map(csvCell).join(',')
 const RANK=[...CATS.map(c=>c[1]),...DESIG,'Pending','Regular'];
 function sections(R,cols,rows,gi){
   if(gi===''||gi==null||gi==='none')return [{name:'',rows}];
-  gi=+gi;const m=new Map();rows.forEach(r=>{const k=r[gi]==null||r[gi]===''?'(not given)':String(r[gi]);if(!m.has(k))m.set(k,[]);m.get(k).push(r)});
+  gi=+gi;const m=new Map();rows.forEach(r=>{const k=r[gi]==null||r[gi]===''?'Not filled':String(r[gi]);if(!m.has(k))m.set(k,[]);m.get(k).push(r)});
   const rk=k=>{const i=RANK.indexOf(k);return i<0?999:i};
   return [...m.entries()].sort((a,b)=>rk(a[0])-rk(b[0])||a[0].localeCompare(b[0],'en',{numeric:true})).map(([name,rows])=>({name,rows}));
 }
@@ -2124,6 +2266,7 @@ document.addEventListener('click',e=>{
   if(d.insp){openInsp();return}
   if(d.cult){openCult();return}
   if(d.pend){openPend();return}
+  if(d.griev){openGriev();return}
   if(d.online){openOnline();return}
   if(d.dl){openDownloads();return}
   if(d.go==='establishment'&&!sess){openOffice();return}
@@ -2183,7 +2326,7 @@ if(cl?.use){
     }).catch(()=>{ready=true;render()});
     cl.use('assets').then(a=>{assets=a}).catch(()=>{});
     cl.use('downloads').then(d=>{dls=d}).catch(()=>{});
-    if(window.FB&&FB.ok){FB.onAuth=()=>{sessFromAuth();if(isAdmin())loadSugg();pdSub=''};FB.onData=()=>sessFromAuth();if(FB.authKnown)sessFromAuth();FB.visit().then(n=>setOnline(n));pendTotals()}
+    if(window.FB&&FB.ok){FB.onAuth=()=>{sessFromAuth();if(isAdmin())loadSugg();pdSub=''};FB.onData=()=>sessFromAuth();if(FB.authKnown)sessFromAuth();FB.visit().then(n=>setOnline(n));pendTotals();grievTotals()}
   }catch(e){ready=true;render()}
   setTimeout(()=>{if(!ready&&!db){ready=true;render()}},15000);
   setTimeout(()=>{if(window.FB&&FB.ok&&!ready)toast(FB.err?'Database problem: '+FB.err:'Still connecting… check the internet, then tap refresh.')},12000);
