@@ -246,7 +246,9 @@ window.FB=FB;
 if(!window.firebase||!firebase.initializeApp){window.claude=undefined;return}
 const app=firebase.initializeApp(CFG);
 const fs=firebase.firestore();
-try{fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+// long-polling works on every mobile network and inside installed apps
+try{fs.settings({experimentalForceLongPolling:true,merge:true})}catch(e){}
+FB.err='';
 const auth=firebase.auth();
 FB.ok=true;FB.fs=fs;FB.auth=auth;
 const FP=(...a)=>new firebase.firestore.FieldPath(...a);
@@ -274,8 +276,8 @@ function emit(c){(subs[c]||[]).forEach(f=>{try{f(snapOf(c))}catch(e){console.err
 let started=false;
 function start(){
   if(started)return;started=true;
-  fs.collection('ad').onSnapshot({includeMetadataChanges:true},s=>{adDocs={};s.docs.forEach(d=>adDocs[d.id]=d.data());gotAd=true;cacheOnly=s.metadata.fromCache;rebuild()},e=>{console.warn(e);gotAd=true;rebuild()});
-  fs.collection('sd').onSnapshot({includeMetadataChanges:true},s=>{sdDocs={};s.docs.forEach(d=>sdDocs[d.id]=d.data());gotSd=true;cacheOnly=cacheOnly&&s.metadata.fromCache;rebuild()},e=>{console.warn(e);gotSd=true;rebuild()});
+  fs.collection('ad').onSnapshot({includeMetadataChanges:true},s=>{adDocs={};s.docs.forEach(d=>adDocs[d.id]=d.data());gotAd=true;cacheOnly=s.metadata.fromCache;rebuild()},e=>{console.warn(e);FB.err=(e&&e.code)||'error';gotAd=true;rebuild()});
+  fs.collection('sd').onSnapshot({includeMetadataChanges:true},s=>{sdDocs={};s.docs.forEach(d=>sdDocs[d.id]=d.data());gotSd=true;cacheOnly=cacheOnly&&s.metadata.fromCache;rebuild()},e=>{console.warn(e);FB.err=(e&&e.code)||'error';gotSd=true;rebuild()});
 }
 function route(col,item){
   if(col==='schools')return ['sd/'+item.id,col];
@@ -380,8 +382,8 @@ const CLS={PS:['KG','1','2','3','4','5'],MS:['KG','1','2','3','4','5','6','7','8
 const HEADS=['Salary','MDM Funds','Samagra Shiksha','Contingency','Scholarship','Other'];
 const OFFICE_DESIG=['Zonal Education Officer','Deputy ZEO','Head Assistant','Accounts Assistant','Senior Assistant','Junior Assistant','Computer Operator / DEO','Teacher (attached)','Orderly','Driver','Chowkidar'];
 const SECTIONS=['Establishment','Accounts','Salary / Pay bills','MDM','Samagra Shiksha','Scholarships','Academics / Exams','UDISE / Data','RTI / Grievances','Store','Diary / Dispatch','Court cases','Pension','General'];
-const DESIG=['Principal','Headmaster','Lecturer','Master','Teacher','Physical Education Teacher','Head Assistant','Senior Assistant','Junior Assistant','Lab Assistant','Orderly','Zonal Education Officer','Deputy ZEO','Accounts Assistant','Computer Operator / DEO','Teacher (attached)','Driver','Chowkidar','Other'];
-const TEACH=['Principal','Headmaster','Lecturer','Master','Teacher','Physical Education Teacher'];
+const DESIG=['Principal','Headmaster','Lecturer','Master','Teacher','Physical Education Teacher','REK','Aaya','Head Assistant','Senior Assistant','Junior Assistant','Lab Assistant','Orderly','Zonal Education Officer','Deputy ZEO','Accounts Assistant','Computer Operator / DEO','Teacher (attached)','Driver','Chowkidar','Other'];
+const TEACH=['Principal','Headmaster','Lecturer','Master','Teacher','Physical Education Teacher','REK'];
 const YN=[['','—'],['Yes','Yes'],['No','No']];
 const ADMIN_ID='EZT-ADMIN';
 const IC={
@@ -1451,7 +1453,7 @@ function vHome(){
     tile('data-ids="1"','key','School logins',C.plum),
     tile('data-pin="1"','lock','Change admin PIN',C.slate),
     tile('data-out="1"','out','Sign out',C.ink)]))+
-  `<p class="note">${guest?'':'Balance '+inr(t.bal)+' · '}${db?'Records are saved online and shared with everyone who can open this app.':'Records are saved on this device.'}</p>`;
+  `<p class="note">${guest?'':'Balance '+inr(t.bal)+' · '}${db?(window.FB&&FB.err?'Database problem: '+esc(FB.err)+'. Check the internet and tap refresh.':ready?'Records are saved online and shared with everyone who can open this app.':'Connecting to the database…'):'Records are saved on this device.'}</p>`;
 }
 function hoiCard(s){
   return `<div class="zeo"><div class="pic">${s.hoiPhoto?`<img src="${blob(s.hoiPhoto)}" alt="${esc(s.head||'Head of Institution')}">`:svg('user')}</div>
@@ -1540,7 +1542,7 @@ function vSchools(){
   <div class="list">${rows.length?rows.map(s=>`<button class="row" data-sch="${esc(s.id)}" data-sub="profile"><div class="av">${s.photos?.[0]?`<img src="${blob(s.photos[0].id)}" alt="">`:esc(s.cat||'NEW')}</div><div class="m"><b>${esc(s.name)}</b><small>${esc((s.pending?['HOI: '+(s.head||'—'),'profile not filled yet']:[s.sid,s.udise&&'UDISE '+s.udise,s.village]).filter(Boolean).join(' · '))}</small></div>${hasPin(s)?'':'<span class="tag">No PIN</span>'}</button>`).join(''):empty('No schools here yet','Tap “School” to add one, or “Bulk” to add many at once.')}</div>`;
 }
 
-const SF=[['all','All staff',()=>1],['Principal','Principals',s=>s.desig==='Principal'],['Headmaster','Headmasters',s=>s.desig==='Headmaster'],['Lecturer','Lecturers',s=>s.desig==='Lecturer'],['Master','Masters',s=>s.desig==='Master'],['Teacher','Teachers',s=>s.desig==='Teacher'||s.desig==='Physical Education Teacher'],['non','Other staff',s=>!TEACH.includes(s.desig)],['zone','Zone office',s=>!s.school]];
+const SF=[['all','All staff',()=>1],['Principal','Principals',s=>s.desig==='Principal'],['Headmaster','Headmasters',s=>s.desig==='Headmaster'],['Lecturer','Lecturers',s=>s.desig==='Lecturer'],['Master','Masters',s=>s.desig==='Master'],['Teacher','Teachers',s=>s.desig==='Teacher'||s.desig==='Physical Education Teacher'],['REK','REKs',s=>s.desig==='REK'],['Aaya','Aayas',s=>s.desig==='Aaya'],['non','Other staff',s=>!TEACH.includes(s.desig)],['zone','Zone office',s=>!s.school]];
 const officeStaff=()=>S.staff.filter(x=>!x.school&&x.status!=='Retired').sort((a,b)=>{const r=d=>{const i=OFFICE_DESIG.indexOf(d);return i<0?99:i};return r(a.desig)-r(b.desig)||a.name.localeCompare(b.name)});
 function officeHtml(){
   const rows=officeStaff();
@@ -1576,6 +1578,7 @@ const BLD=[
  {k:'water',l:'Drinking water',t:'select',o:YN,half:1},{k:'power',l:'Electricity',t:'select',o:YN,half:1},
  {k:'ramp',l:'Ramp',t:'select',o:YN,half:1},{k:'kitchen',l:'MDM kitchen shed',t:'select',o:YN,half:1},
  {k:'library',l:'Library',t:'select',o:YN,half:1},{k:'lab',l:'Science lab',t:'select',o:YN,half:1},
+ {k:'stem',l:'STEM lab',t:'select',o:YN,half:1},{k:'astro',l:'Astrophysics lab',t:'select',o:YN,half:1},
  {k:'computers',l:'Computers',t:'number',half:1},{k:'ict',l:'ICT / smart class',t:'select',o:YN,half:1},
  {k:'ground',l:'Playground',t:'select',o:YN,half:1},{k:'wall',l:'Boundary wall',t:'select',o:[['',''],['Complete','Complete'],['Partial','Partial'],['None','None']],half:1},
  {k:'dilap',l:'Dilapidated buildings (no.)',t:'number',half:1},{k:'unsafe',l:'Unsafe buildings (no.)',t:'number',half:1},
@@ -1900,7 +1903,7 @@ function openDownloads(){
 const YESNO=(k,n)=>[[k+'_y','With '+n,b=>b[k]==='Yes'],[k+'_n','Without '+n,b=>b[k]==='No']];
 const FAC=[
  ['wall_none','Without boundary wall',b=>b.wall==='None'],['wall_part','Partial boundary wall',b=>b.wall==='Partial'],['wall_nc','Boundary wall not complete (none or partial)',b=>b.wall==='None'||b.wall==='Partial'],['wall_full','With complete boundary wall',b=>b.wall==='Complete'],
- ...YESNO('power','electricity'),...YESNO('water','drinking water'),...YESNO('ramp','ramp'),...YESNO('kitchen','MDM kitchen shed'),...YESNO('library','library'),...YESNO('lab','science lab'),...YESNO('ict','ICT / smart class'),...YESNO('ground','playground'),
+ ...YESNO('power','electricity'),...YESNO('water','drinking water'),...YESNO('ramp','ramp'),...YESNO('kitchen','MDM kitchen shed'),...YESNO('library','library'),...YESNO('lab','science lab'),...YESNO('stem','STEM lab'),...YESNO('astro','Astrophysics lab'),...YESNO('ict','ICT / smart class'),...YESNO('ground','playground'),
  ['tg0','No toilet for girls',b=>b.tg!==undefined&&b.tg!==''&&num(b.tg)===0],['tb0','No toilet for boys',b=>b.tb!==undefined&&b.tb!==''&&num(b.tb)===0],
  ['comp0','No computers',b=>b.computers!==undefined&&b.computers!==''&&num(b.computers)===0],
  ['dilap','With dilapidated buildings',b=>num(b.dilap)>0],['unsafe','With unsafe buildings',b=>num(b.unsafe)>0],
@@ -1909,23 +1912,56 @@ const FAC=[
  ['bld_blank','Building details not filled',b=>!Object.keys(b).some(k=>b[k]!==''&&b[k]!==undefined)]];
 const facOk=(s,k)=>{if(!k||k==='all')return true;const f=FAC.find(x=>x[0]===k);return f?f[2](s.bld||{}):true};
 const REP={
- schools:{t:'Schools',f:['cat','pend','fac','fac2'],cols:['School ID','School name','Sub-section','UDISE code','HOI','HOI designation','Phone','Email','Village','Year est.','Medium','Boys','Girls','Total students','Building','Building condition','Dilapidated buildings','Unsafe buildings','Classrooms','Other rooms','Toilets (boys)','Toilets (girls)','Drinking water','Electricity','Ramp','MDM kitchen shed','Library','Science lab','Computers','ICT / smart class','Playground','Boundary wall','Land (kanals)','Building remarks','Staff posted','Profile filled','Login PIN set'],
-  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.pend==='all'||(o.pend==='yes')===!!(s.pending||!s.cat))&&facOk(s,o.fac)&&facOk(s,o.fac2)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const b=s.bld||{};return [s.sid,s.name,catName(s.cat),s.udise,s.head,s.hoiDesig,s.phone,s.email,s.village,s.est,s.medium,num(s.boys),num(s.girls),studs(s),b.own,b.cond,b.dilap,b.unsafe,b.rooms,b.other,b.tb,b.tg,b.water,b.power,b.ramp,b.kitchen,b.library,b.lab,b.computers,b.ict,b.ground,b.wall,b.land,b.remarks,S.staff.filter(x=>x.school===s.id).length,s.pending||!s.cat?'No':'Yes',s.cred?'Yes':'No']})},
- staff:{t:'Teachers & staff',f:['cat','school','desig','status'],cols:['Name','Designation','Subject','Section (ZEO office)','Place of posting','School UDISE','Sub-section','Employee ID','Phone','Qualification','Date of birth','Date of joining','Retirement (60 yrs)','Status'],
+ schools:{t:'Schools',g:[[2,'Sub-section'],[8,'Village'],[15,'Building condition']],sum:[11,12,13],f:['cat','pend','fac','fac2'],cols:['School ID','School name','Sub-section','UDISE code','HOI','HOI designation','Phone','Email','Village','Year est.','Medium','Boys','Girls','Total students','Building','Building condition','Dilapidated buildings','Unsafe buildings','Classrooms','Other rooms','Toilets (boys)','Toilets (girls)','Drinking water','Electricity','Ramp','MDM kitchen shed','Library','Science lab','STEM lab','Astrophysics lab','Computers','ICT / smart class','Playground','Boundary wall','Land (kanals)','Building remarks','Staff posted','Profile filled','Login PIN set'],
+  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.pend==='all'||(o.pend==='yes')===!!(s.pending||!s.cat))&&facOk(s,o.fac)&&facOk(s,o.fac2)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const b=s.bld||{};return [s.sid,s.name,catName(s.cat),s.udise,s.head,s.hoiDesig,s.phone,s.email,s.village,s.est,s.medium,num(s.boys),num(s.girls),studs(s),b.own,b.cond,b.dilap,b.unsafe,b.rooms,b.other,b.tb,b.tg,b.water,b.power,b.ramp,b.kitchen,b.library,b.lab,b.stem,b.astro,b.computers,b.ict,b.ground,b.wall,b.land,b.remarks,S.staff.filter(x=>x.school===s.id).length,s.pending||!s.cat?'No':'Yes',s.cred?'Yes':'No']})},
+ staff:{t:'Teachers & staff',g:[[4,'School (place of posting)'],[1,'Designation'],[6,'Sub-section'],[13,'Status']],f:['cat','school','desig','status'],cols:['Name','Designation','Subject','Section (ZEO office)','Place of posting','School UDISE','Sub-section','Employee ID','Phone','Qualification','Date of birth','Date of joining','Retirement (60 yrs)','Status'],
   rows:o=>S.staff.filter(x=>{const sc=school(x.school);const g=(SF.find(f=>f[0]===o.desig)||SF[0])[2];return (o.school==='all'||(o.school==='zone'?!x.school:x.school===o.school))&&(o.cat==='all'||sc?.cat===o.cat)&&g(x)&&(o.status==='all'||(x.status||'Regular')===o.status)}).sort((a,b)=>placeName(a.school).localeCompare(placeName(b.school))||a.name.localeCompare(b.name)).map(x=>{const sc=school(x.school);let ret='';if(x.dob){const d=new Date(x.dob+'T00:00');if(!isNaN(d)){d.setFullYear(d.getFullYear()+60);ret=d.toISOString().slice(0,10)}}return [x.name,x.desig,x.subject,x.section,placeName(x.school),sc?.udise,catName(sc?.cat),x.empid,x.phone,x.qual,fdate(x.dob),fdate(x.doj),fdate(ret),x.status||'Regular']})},
- students:{t:'Students (class-wise)',f:['cat','school'],cols:()=>['School','UDISE','Sub-section',...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[`${c==='KG'?'KG':'Class '+c} boys`,`${c==='KG'?'KG':'Class '+c} girls`]),'Total boys','Total girls','Total','CWSN','SC/ST'],
+ students:{t:'Students (one row per school)',g:[[2,'Sub-section']],sumFrom:3,f:['cat','school'],cols:()=>['School','UDISE','Sub-section',...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[`${c==='KG'?'KG':'Class '+c} boys`,`${c==='KG'?'KG':'Class '+c} girls`]),'Total boys','Total girls','Total','CWSN','SC/ST'],
   rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.school==='all'||s.id===o.school)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const st=s.stu||{};return [s.name,s.udise,catName(s.cat),...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[st[c]?.b??'',st[c]?.g??'']),num(s.boys),num(s.girls),studs(s),s.cwsn,s.scst]})},
- results:{t:'Results',f:['cat','school','year'],cols:['School','UDISE','Sub-section','Year','Class','Appeared','Passed','Pass %','Distinctions','First division','Topper','Topper %'],
+ studcls:{t:'Students (class-wise under each school)',g:[[0,'School'],[2,'Sub-section'],[3,'Class']],sum:[4,5,6],f:['cat','school'],cols:['School','UDISE','Sub-section','Class','Boys','Girls','Total'],
+  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.school==='all'||s.id===o.school)).sort((a,b)=>a.name.localeCompare(b.name)).flatMap(s=>{const st=s.stu||{};return (CLS[s.cat]||CLS.HS).filter(c=>st[c]&&(num(st[c].b)||num(st[c].g))).map(c=>[s.name,s.udise,catName(s.cat),c==='KG'?'KG':'Class '+c,num(st[c].b),num(st[c].g),num(st[c].b)+num(st[c].g)])})},
+ studzone:{t:'Students (zone total for each class)',g:[[0,'Sub-section']],sum:[2,3,4],f:['cat'],cols:['Sub-section','Class','Boys','Girls','Total','Schools'],
+  rows:o=>{const out=[];CATS.filter(([c])=>o.cat==='all'||o.cat===c).forEach(([c,n])=>{const sc=S.schools.filter(s=>s.cat===c);(CLS[c]||[]).forEach(k=>{let b=0,g=0,m=0;sc.forEach(s=>{const r=(s.stu||{})[k];if(r&&(num(r.b)||num(r.g))){b+=num(r.b);g+=num(r.g);m++}});if(b||g)out.push([n,k==='KG'?'KG':'Class '+k,b,g,b+g,m])})});return out}},
+ results:{t:'Results',g:[[0,'School'],[4,'Class'],[3,'Year']],sum:[5,6],f:['cat','school','year'],cols:['School','UDISE','Sub-section','Year','Class','Appeared','Passed','Pass %','Distinctions','First division','Topper','Topper %'],
   rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.school==='all'||s.id===o.school)).flatMap(s=>(s.res||[]).filter(r=>!o.year||String(r.year)===String(o.year)).map(r=>[s.name,s.udise,catName(s.cat),r.year,r.cls,num(r.appeared),num(r.passed),num(r.appeared)?Math.round(num(r.passed)/num(r.appeared)*100):'',r.dist,r.first,r.topper,r.tpct]))},
- mdm:{t:'MDM reports',f:['cat','school','month'],cols:['Date','School','UDISE','Sub-section','Total students','Total students meals served','% served'],
+ mdm:{t:'MDM reports',g:[[1,'School'],[0,'Date'],[3,'Sub-section']],sum:[4,5],f:['cat','school','month'],cols:['Date','School','UDISE','Sub-section','Total students','Total students meals served','% served'],
   rows:o=>S.mdm.filter(m=>{const sc=school(m.school);return (!o.month||String(m.date).startsWith(o.month))&&(o.school==='all'||m.school===o.school)&&(o.cat==='all'||sc?.cat===o.cat)}).sort((a,b)=>String(a.date).localeCompare(String(b.date))||sname(a.school).localeCompare(sname(b.school))).map(m=>{const sc=school(m.school);return [fdate(m.date),sname(m.school),sc?.udise,catName(sc?.cat),m.enrolled,m.served,num(m.enrolled)?Math.round(num(m.served)/num(m.enrolled)*100):'']})},
- accounts:{t:'Accounts (cash book)',f:['from','to','head'],cols:['Date','Type','Account head','Amount (₹)','School','Voucher no.','Remarks'],
+ accounts:{t:'Accounts (cash book)',g:[[2,'Account head'],[1,'Type']],sum:[3],f:['from','to','head'],cols:['Date','Type','Account head','Amount (₹)','School','Voucher no.','Remarks'],
   rows:o=>S.accounts.filter(a=>(!o.from||a.date>=o.from)&&(!o.to||a.date<=o.to)&&(o.head==='all'||a.head===o.head)).sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(a=>[fdate(a.date),a.type==='receipt'?'Receipt':'Expenditure',a.head,num(a.amount),a.school?sname(a.school):'Zone office',a.voucher,a.remarks])},
- transfers:{t:'Transfers',f:['from','to'],cols:['Employee','Designation','From','To','Order no.','Order date','Relieving date','Done by','Remarks'],
+ transfers:{t:'Transfers',g:[[3,'New place'],[1,'Designation']],f:['from','to'],cols:['Employee','Designation','From','To','Order no.','Order date','Relieving date','Done by','Remarks'],
   rows:o=>S.staff.flatMap(x=>(x.hist||[]).map(h=>({x,h}))).filter(({h})=>{const d=h.rdate||String(h.at).slice(0,10);return (!o.from||d>=o.from)&&(!o.to||d<=o.to)}).sort((a,b)=>String(a.h.at).localeCompare(String(b.h.at))).map(({x,h})=>[x.name,x.desig,h.fromName,h.toName,h.order,fdate(h.odate),fdate(h.rdate),h.by,h.rem])}
 };
 const csvCell=v=>{v=v==null?'':String(v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const toCsv=(cols,rows)=>'\ufeff'+[cols,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
+
+const RANK=[...CATS.map(c=>c[1]),...DESIG,'Pending','Regular'];
+function sections(R,cols,rows,gi){
+  if(gi===''||gi==null||gi==='none')return [{name:'',rows}];
+  gi=+gi;const m=new Map();rows.forEach(r=>{const k=r[gi]==null||r[gi]===''?'(not given)':String(r[gi]);if(!m.has(k))m.set(k,[]);m.get(k).push(r)});
+  const rk=k=>{const i=RANK.indexOf(k);return i<0?999:i};
+  return [...m.entries()].sort((a,b)=>rk(a[0])-rk(b[0])||a[0].localeCompare(b[0],'en',{numeric:true})).map(([name,rows])=>({name,rows}));
+}
+function sumIdx(R,cols){return R.sum||(R.sumFrom!=null?cols.map((c,i)=>i).filter(i=>i>=R.sumFrom):[])}
+function totalRow(R,cols,rows,label){const si=sumIdx(R,cols);const t=cols.map(()=>'');t[0]=label+': '+rows.length;
+  si.forEach(i=>{if(i===0)return;t[i]=rows.reduce((a,r)=>a+num(r[i]),0)});return t}
+function sectionsCsv(R,cols,secs,title,gname){
+  const L=[[title],['Zonal Education Office, Trehgam · '+new Date().toLocaleDateString('en-IN')],[]];
+  if(secs.length===1&&!secs[0].name){L.push(cols,...secs[0].rows,totalRow(R,cols,secs[0].rows,'Total'))}
+  else{secs.forEach(sc=>{L.push([gname+': '+sc.name],cols,...sc.rows,totalRow(R,cols,sc.rows,'Sub-total'),[])});L.push(totalRow(R,cols,secs.flatMap(x=>x.rows),'Grand total'))}
+  return '\ufeff'+L.map(r=>r.map(csvCell).join(',')).join('\r\n');
+}
+function sectionsHtml(R,cols,secs,title,gname,sub){
+  const e=v=>esc(v==null?'':String(v));const tb=(rows,tot)=>`<table><thead><tr>${cols.map(c=>`<th>${e(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(v=>`<td>${e(v)}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr>${tot.map(v=>`<td>${e(v)}</td>`).join('')}</tr></tfoot></table>`;
+  const all=secs.flatMap(x=>x.rows);
+  const body=secs.length===1&&!secs[0].name?tb(all,totalRow(R,cols,all,'Total')):secs.map(sc=>`<h2>${e(gname)}: ${e(sc.name)} <small>(${sc.rows.length})</small></h2>${tb(sc.rows,totalRow(R,cols,sc.rows,'Sub-total'))}`).join('')+`<h2>Grand total</h2><table><thead><tr>${cols.map(c=>`<th>${e(c)}</th>`).join('')}</tr></thead><tfoot><tr>${totalRow(R,cols,all,'Grand total').map(v=>`<td>${e(v)}</td>`).join('')}</tr></tfoot></table>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>
+  @page{size:A4 landscape;margin:10mm}body{font:12px/1.35 system-ui,Segoe UI,Arial,sans-serif;color:#222;margin:12px}
+  h1{font-size:18px;margin:0}p.s{margin:2px 0 12px;color:#555}h2{font-size:14px;margin:16px 0 6px;color:#c8371e;border-bottom:2px solid #c8371e;padding-bottom:3px}h2 small{color:#555;font-weight:400}
+  table{border-collapse:collapse;width:100%;margin-bottom:6px}th,td{border:1px solid #bbb;padding:3px 5px;text-align:left;vertical-align:top}th{background:#f3ece2}tfoot td{font-weight:700;background:#faf6f0}
+  .bar{position:sticky;top:0;background:#fff;padding:8px 0;margin-bottom:8px}.bar button{font:inherit;font-weight:700;padding:8px 14px;border-radius:999px;border:0;background:#c8371e;color:#fff}
+  @media print{.bar{display:none}}</style></head><body><div class="bar"><button onclick="print()">Print / Save as PDF</button></div>
+  <h1>${e(title)}</h1><p class="s">Zonal Education Office, Trehgam · ${e(sub)} · ${e(new Date().toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'}))}</p>${body}</body></html>`;
+}
 function openReports(kind){
   if(!isAdmin())return;kind=kind||'schools';const R=REP[kind];
   const years=[...new Set(S.schools.flatMap(s=>(s.res||[]).map(r=>String(r.year))))].sort().reverse();
@@ -1942,16 +1978,20 @@ function openReports(kind){
    fac2:{k:'r_fac2',l:'And also',t:'select',o:[['all','Any'],...FAC.map(([k,l])=>[k,l])]},
    head:{k:'r_head',l:'Account head',t:'select',o:[['all','All heads'],...HEADS.map(h=>[h,h])]}};
   $('dt').textContent='Reports';
+  const G=R.g||[];
   $('dbody').innerHTML=`${field({k:'r_kind',l:'Report',t:'select',o:Object.entries(REP).map(([k,r])=>[k,r.t])},kind)}
-   <div class="two" id="rflt">${R.f.map(k=>field(FF[k])).join('')}</div>
+   <div class="two" id="rflt">${R.f.map(k=>field(FF[k])).join('')}${G.length?field({k:'r_grp',l:'Sub-headings',t:'select',o:[...G.map(([i,l])=>[String(i),'By '+l]),['none','No sub-headings']]},String(G[0][0])):''}</div>
    <p class="help" id="rcount"></p><div class="scroll" id="rprev" style="max-height:36vh;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-bottom:12px"></div>
    <p class="err" id="rerr"></p>
-   <div class="acts"><button id="rcopy">Copy</button><button class="pri" id="rdl">Download (Excel / CSV)</button></div>
-   <p class="help" style="margin-top:10px">The file opens in Excel, Google Sheets or WPS. Urdu and ₹ are kept.</p>`;
+   <div class="acts" style="flex-wrap:wrap"><button id="rcopy">Copy</button><button id="rpdf">View / Print (PDF)</button><button class="pri" id="rdl">Download (Excel / CSV)</button></div>
+   <p class="help" style="margin-top:10px">The Excel file has a heading and sub-total for every group. <b>View / Print</b> opens a page you can print or save as PDF.</p>`;
   ['f_r_fac','f_r_fac2'].forEach(i=>{const e=$(i)?.closest('.f');if(e)e.style.gridColumn='1 / -1'});
   const opts=()=>{const o={};R.f.forEach(k=>{const el=$('f_'+FF[k].k);o[k]=el?el.value:''});return o};
   const build=()=>{const cols=typeof R.cols==='function'?R.cols():R.cols;const rows=R.rows(opts());return {cols,rows}};
-  const show=()=>{const {cols,rows}=build();$('rcount').textContent=`${rows.length} row${rows.length===1?'':'s'} · ${cols.length} columns`+(rows.length>8?' · preview shows first 8':'');
+  const gsel=()=>$('f_r_grp')?$('f_r_grp').value:'none';const gname=()=>{const g=G.find(x=>String(x[0])===gsel());return g?g[1]:''};
+  const titleOf=()=>{const o=opts();return R.t+(o.cat&&o.cat!=='all'?' · '+catName(o.cat):'')};
+  const subOf=()=>{const o=opts();return [o.month,o.from&&('from '+fdate(o.from)),o.to&&('to '+fdate(o.to)),...[o.fac,o.fac2].map(k=>(FAC.find(x=>x[0]===k)||[,''])[1])].filter(Boolean).join(' · ')||'All records'};
+  const show=()=>{const {cols,rows}=build();const ns=sections(R,cols,rows,gsel()).length;$('rcount').textContent=`${rows.length} row${rows.length===1?'':'s'} · ${cols.length} columns`+(gsel()!=='none'&&rows.length?` · ${ns} sub-heading${ns===1?'':'s'}`:'')+(rows.length>8?' · preview shows first 8':'');
     const t=document.createElement('table');t.className='t';t.style.fontSize='13px';const hr=t.insertRow();cols.forEach(c=>{const th=document.createElement('th');th.textContent=c;th.style.whiteSpace='nowrap';th.style.textAlign='left';hr.appendChild(th)});
     rows.slice(0,8).forEach(r=>{const tr=t.insertRow();r.forEach(v=>{const td=tr.insertCell();td.textContent=v==null?'':String(v);td.style.whiteSpace='nowrap';td.style.textAlign='left'})});
     $('rprev').innerHTML='';if(rows.length)$('rprev').appendChild(t);else $('rprev').innerHTML='<div class="empty">No records match these choices.</div>'};
@@ -1960,8 +2000,11 @@ function openReports(kind){
   const fname=()=>{const o=opts();const bits=[R.t.replace(/[^A-Za-z0-9 ]/g,'').trim().replace(/ +/g,' '),o.cat&&o.cat!=='all'?catName(o.cat):'',...[o.fac,o.fac2].map(k=>(FAC.find(x=>x[0]===k)||[,''])[1].replace(/[^A-Za-z0-9 ]/g,'').trim()),o.month||'',today()].filter(Boolean);return 'Zone Trehgam - '+bits.join(' - ')+'.csv'};
   $('rdl').onclick=async()=>{const {cols,rows}=build();if(!rows.length){$('rerr').textContent='Nothing to download for these choices.';return}
     if(!dls){$('rerr').textContent='Download is not available here. Use Copy and paste into Excel.';return}
-    try{await dls.save({filename:fname(),data:toCsv(cols,rows)});toast('Report downloaded')}
+    try{await dls.save({filename:fname(),data:sectionsCsv(R,cols,sections(R,cols,rows,gsel()),titleOf(),gname())});toast('Report downloaded')}
     catch(x){const c=x&&x.code;$('rerr').textContent=c==='declined'?'Download cancelled.':c==='host_unavailable'?'This app can\'t save files on this phone — use Copy, or open the app in a browser.':'Could not download — try Copy instead.'}};
+  $('rpdf').onclick=()=>{const {cols,rows}=build();if(!rows.length){$('rerr').textContent='Nothing to show for these choices.';return}
+    const h=sectionsHtml(R,cols,sections(R,cols,rows,gsel()),titleOf(),gname(),subOf());const u=URL.createObjectURL(new Blob([h],{type:'text/html'}));
+    const w=window.open(u,'_blank');if(!w){$('rerr').textContent='Allow pop-ups for this site to view the report, or use Download.'}setTimeout(()=>URL.revokeObjectURL(u),120000)};
   $('rcopy').onclick=async()=>{const {cols,rows}=build();const tsv=[cols,...rows].map(r=>r.map(v=>v==null?'':String(v).replace(/[\t\n]/g,' ')).join('\t')).join('\n');
     try{await navigator.clipboard.writeText(tsv);toast('Copied — paste into Excel')}catch(e){$('rerr').textContent='Copy not allowed here.'}};
   openD();
@@ -2143,6 +2186,7 @@ if(cl?.use){
     if(window.FB&&FB.ok){FB.onAuth=()=>{sessFromAuth();if(isAdmin())loadSugg();pdSub=''};FB.onData=()=>sessFromAuth();if(FB.authKnown)sessFromAuth();FB.visit().then(n=>setOnline(n));pendTotals()}
   }catch(e){ready=true;render()}
   setTimeout(()=>{if(!ready&&!db){ready=true;render()}},15000);
+  setTimeout(()=>{if(window.FB&&FB.ok&&!ready)toast(FB.err?'Database problem: '+FB.err:'Still connecting… check the internet, then tap refresh.')},12000);
 }
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 window.EZT={S,isAdmin,mySid,patchSchool,today,save,remove,get sess(){return sess}};
