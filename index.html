@@ -393,6 +393,10 @@ const SECTIONS=['Establishment','Accounts','Salary / Pay bills','MDM','Samagra S
 const DESIG=['Principal','Headmaster','Lecturer','Master','Teacher','Physical Education Teacher','REK','Aaya','Head Assistant','Senior Assistant','Junior Assistant','Lab Assistant','Orderly','Zonal Education Officer','Deputy ZEO','Accounts Assistant','Computer Operator / DEO','Teacher (attached)','Driver','Chowkidar','Other'];
 const TEACH=['Principal','Headmaster','Lecturer','Master','Teacher','Physical Education Teacher','REK'];
 const YN=[['','—'],['Yes','Yes'],['No','No']];
+const MGO=[['Govt','Government school'],['Private','Private school']];
+const isPvt=s=>!!s&&s.mgmt==='Private';
+const mgName=s=>isPvt(s)?'Private':'Government';
+const mgOk=(s,o)=>!o.mg||o.mg==='all'||(o.mg==='Private')===isPvt(s);
 const ADMIN_ID='EZT-ADMIN';
 const IC={
 star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>',
@@ -443,7 +447,7 @@ const sname=id=>school(id)?.name||'—';
 const catName=c=>(CATS.find(x=>x[0]===c)||['',''])[1];
 const blob=id=>(window.FB&&FB.IMGC&&FB.IMGC[id])||('data:,fb:'+encodeURIComponent(id));
 try{new MutationObserver(()=>window.FB&&FB.hyd&&FB.hyd()).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['src']})}catch(e){}
-let ui={tab:'home',schoolCat:'all',staffF:'all',acctF:'all',q:'',month:today().slice(0,7)};
+let ui={tab:'home',mg:'Govt',schoolCat:'all',staffF:'all',acctF:'all',q:'',month:today().slice(0,7)};
 
 /* ---------- access ---------- */
 let sess=null;
@@ -546,11 +550,12 @@ mdm:()=>[
  {k:'enrolled',l:'Total students',t:'number',req:1,half:1},
  {k:'served',l:'Total students meals served',t:'number',req:1,half:1}],
 schools:(item)=>isAdmin()&&!item?.id?[
+ {k:'mgmt',l:'Government or Private',t:'select',o:MGO,req:1,d:ui.mg==='Private'?'Private':'Govt'},
  {k:'udise',l:'UDISE code (school login ID)',t:'text',req:1},
  {k:'head',l:'Name of HOI',t:'text',req:1}]:[
  {k:'name',l:'School name',t:'text',req:1},
  {k:'cat',l:'Sub-section',t:'select',o:[['','Choose…'],...CATS],req:1},
- ...(isAdmin()?[{k:'udise',l:'UDISE code (school login ID)',t:'text',req:1}]:[]),
+ ...(isAdmin()?[{k:'mgmt',l:'Government or Private',t:'select',o:MGO,req:1,d:'Govt'},{k:'udise',l:'UDISE code (school login ID)',t:'text',req:1}]:[]),
  {k:'head',l:'Name of HOI',t:'text',req:1},
  {k:'phone',l:'Phone',t:'tel',half:1},
  {k:'email',l:'Email',t:'email',half:1},
@@ -1186,7 +1191,8 @@ function ecForm(id){
 }
 /* ---------- information requests (admin asks, schools send) ---------- */
 const IFT=[['text','Short answer'],['long','Long answer'],['number','Number'],['yesno','Yes / No'],['date','Date']];
-const reqFor=(r,s)=>!r.cats||!r.cats.length||r.cats.includes(s?.cat);
+const reqFor=(r,s)=>(!r.cats||!r.cats.length||r.cats.includes(s?.cat))&&(!r.mg||r.mg==='all'||(r.mg==='Private')===isPvt(s));
+const mgTxt=r=>r.mg==='Private'?'private':r.mg==='Govt'?'government':'';
 const openReqs=()=>S.info.filter(r=>!r.closed).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 const respOf=(rid,sid)=>S.infor.find(x=>x.id===rid+'_'+sid);
 const dueTxt=r=>r.due?`Last date ${fdate(r.due)}${r.due<today()?' (over)':''}`:'';
@@ -1257,7 +1263,8 @@ function infoEdit(rid){
   $('dt').textContent=r0?'Edit request':'Ask for information';
   $('dbody').innerHTML=`<form id="ief">${field({k:'ititle',l:'What do you need? (title)',t:'text',req:1},r0?.title||'')}
    ${field({k:'inote',l:'Instructions for schools (optional)',t:'textarea'},r0?.note||'')}
-   <div class="two">${field({k:'idue',l:'Last date (optional)',t:'date'},r0?.due||'')}${field({k:'icat',l:'Send to',t:'select',o:[['all','All schools'],...CATS.map(([c,n])=>[c,n+' schools only'])]},r0?.cats?.length===1?r0.cats[0]:'all')}</div>
+   ${field({k:'img',l:'Send to which schools',t:'select',o:[['all','Both government and private schools'],['Govt','Government schools only'],['Private','Private schools only']],req:1},r0?.mg||'all')}
+   <div class="two">${field({k:'idue',l:'Last date (optional)',t:'date'},r0?.due||'')}${field({k:'icat',l:'Sub-section',t:'select',o:[['all','All sub-sections'],...CATS.map(([c,n])=>[c,n+' only'])]},r0?.cats?.length===1?r0.cats[0]:'all')}</div>
    ${field({k:'ilink',l:'Google Form / Sheet link (optional)',t:'url'},r0?.link||'')}
    <p class="help" style="margin-top:-6px">Paste a Google Form or Google Sheet link if you collect it there. Make sure the sheet is shared so schools can edit it.</p>
    <div class="sec">Questions for schools ${has?'<small class="help">(some schools already replied — changing questions may leave old answers unmatched)</small>':''}</div>
@@ -1282,7 +1289,7 @@ function infoEdit(rid){
     if(link&&!/^https:\/\//i.test(link)){$('ierr').textContent='The link must start with https://';return}
     if(!link&&!fields.length){$('ierr').textContent='Add at least one question, or a Google Form / Sheet link.';drawF();return}
     const c=v('icat');
-    save('info',{...(r0||{}),id:r0?.id||uid(),title:v('ititle'),note:v('inote'),due:v('idue'),cats:c==='all'?[]:[c],link,fields,at:r0?.at||new Date().toISOString(),closed:r0?.closed||false});
+    save('info',{...(r0||{}),id:r0?.id||uid(),title:v('ititle'),note:v('inote'),due:v('idue'),cats:c==='all'?[]:[c],mg:v('img')||'all',link,fields,at:r0?.at||new Date().toISOString(),closed:r0?.closed||false});
     toast(r0?'Saved':'Sent — schools will see it under Information');r0?infoResults(rid):openInfoAdmin()};
   openD();
 }
@@ -1297,7 +1304,7 @@ function infoResults(rid,tab){
   const ansH=(x)=>(r.fields||[]).map(f=>`<div style="font-size:14px;margin:3px 0"><span class="help" style="margin:0">${esc(f.l)}${/[?:]$/.test(f.l)?'':':'}</span> <b>${esc(x.ans?.[f.id]??'—')}</b></div>`).join('')+(x.rem?`<div style="font-size:14px;margin:3px 0"><span class="help" style="margin:0">Remarks:</span> ${esc(x.rem)}</div>`:'');
   const tot=(r.fields||[]).filter(f=>f.t==='number').map(f=>[f.l,sent.reduce((a,o)=>a+num(o.x.ans?.[f.id]),0)]);
   $('dbody').innerHTML=`${r.note?`<p class="help" style="margin-top:0;white-space:pre-wrap">${esc(r.note)}</p>`:''}
-   <p class="help">${esc([dueTxt(r),r.cats?.length?'For '+catName(r.cats[0])+' schools':'For all schools',r.link?'Uses a Google link':''].filter(Boolean).join(' · '))}${r.closed?' · <b style="color:#c8371e">Closed</b>':''}</p>
+   <p class="help">${esc([dueTxt(r),'For '+[r.cats?.length?catName(r.cats[0]):'all',mgTxt(r)].filter(Boolean).join(' ')+' schools',r.link?'Uses a Google link':''].filter(Boolean).join(' · '))}${r.closed?' · <b style="color:#c8371e">Closed</b>':''}</p>
    ${r.link&&/^https:\/\//i.test(r.link)?`<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Open the Google Form / Sheet ›</a></p>`:''}
    ${tot.length&&sent.length?`<div class="box" style="margin-top:0"><h4>Totals from ${sent.length} school${sent.length===1?'':'s'}</h4>${tot.map(([l,t])=>`<div style="font-size:14px">${esc(l)}: <b>${t.toLocaleString('en-IN')}</b></div>`).join('')}</div>`:''}
    <div class="chips" style="margin-top:12px"><button class="chip" data-irt="sent" aria-pressed="${tab==='sent'}">Sent<i>${sent.length}</i></button><button class="chip" data-irt="pend" aria-pressed="${tab==='pend'}">Not sent<i>${pend.length}</i></button></div>
@@ -1366,7 +1373,7 @@ function schoolCardH(s){
    ${cover?`<div class="hero"><img src="${blob(cover.id)}" alt=""></div>`:''}
    <b style="font-size:18px;display:block">${esc(s.name)}</b><div class="help" style="margin:2px 0 12px">${esc(catName(s.cat))} School${s.village?' · '+esc(s.village):''}</div>
    ${s.head?`<div style="display:flex;gap:12px;align-items:center;padding:10px;border-radius:14px;background:var(--bg);margin-bottom:12px">${s.hoiPhoto?`<img src="${blob(s.hoiPhoto)}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover">`:`<div style="width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,#c8371e 14%,transparent);color:#c8371e;font-weight:800;font-size:20px">${esc(s.head.trim().charAt(0).toUpperCase())}</div>`}<div><small class="help" style="margin:0">Head of Institution</small><div><b>${esc(s.head)}</b></div><small class="help" style="margin:0">${esc(s.hoiDesig||'')}</small></div></div>`:''}
-   ${kvH([['UDISE code',s.udise],['School ID',s.sid],['Sub-section',catName(s.cat)],['Phone',s.phone],['Email',s.email],['Location',s.village],['Established',s.est],['Medium',s.medium],['Students',studs(s)?`${studs(s)} (Boys ${num(s.boys)}, Girls ${num(s.girls)})`:''],['CWSN',s.cwsn],['SC / ST',s.scst],['Staff posted',staff.length]])}
+   ${kvH([['UDISE code',s.udise],['School ID',s.sid],['Type',mgName(s)+' school'],['Sub-section',catName(s.cat)],['Phone',s.phone],['Email',s.email],['Location',s.village],['Established',s.est],['Medium',s.medium],['Students',studs(s)?`${studs(s)} (Boys ${num(s.boys)}, Girls ${num(s.girls)})`:''],['CWSN',s.cwsn],['SC / ST',s.scst],['Staff posted',staff.length]])}
    ${boxH('Students class-wise',srows?`<table class="t"><thead><tr><th>Class</th><th>Boys</th><th>Girls</th><th>Total</th></tr></thead><tbody>${srows}</tbody><tfoot><tr><td>Total</td><td>${tb}</td><td>${tg}</td><td>${tb+tg}</td></tr></tfoot></table>`:'')}
    ${boxH(`Staff (${staff.length})`,staff.map(x=>`<p style="margin:6px 0;font-size:14px">${x.photo?`<img src="${blob(x.photo)}" alt="" loading="lazy" style="width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px">`:''}<b>${esc(x.name)}</b> · ${esc(x.desig||'')}${x.subject?' ('+esc(x.subject)+')':''}${x.empid?`<br><small class="help">Emp. code ${esc(x.empid)}${x.phone?' · '+esc(x.phone):''}</small>`:''}</p>`).join(''))}
    ${boxH('Building',bh.length?kvH(bh.map(f=>[esc(f.l),d[f.k]])):'')}
@@ -1554,12 +1561,14 @@ function vHome(){
   grp('Main sections',C.red,[
     tile('data-go="accounts"','accounts','Accounts',C.teal),
     tile('data-go="mdm"','mdm','MDM Section',C.saff),
-    tile('data-go="schools"','schools','Schools',C.red,S.schools.length),
+    tile('data-go="schools"','schools','Govt Schools',C.red,S.schools.filter(s=>!isPvt(s)).length),
+    tile('data-pvt="1"','schools','Private Schools','#7048e8',S.schools.filter(isPvt).length),
     tile('data-go="establishment"','establishment','Establish&shy;ment',C.blue,S.staff.length),
     tile('data-search="1"','search','Search school / official','#0b7285'),grievTile(),pendTile(),infoTile(),ecTile(),inspTile(),ctTile(),meetTile(),jkTile(),onlineTile(),dlTile(),suggTile()])+
   grp('Schools',C.red,[
-    ...CATS.map(([c,n],i)=>tile(`data-cat="${c}"`,['one','two','three','four'][i],n,C.red,S.schools.filter(s=>s.cat===c).length)),
-    tile('data-cat="all"','schools','All schools',C.red),
+    ...CATS.map(([c,n],i)=>tile(`data-cat="${c}"`,['one','two','three','four'][i],n,C.red,S.schools.filter(s=>s.cat===c&&!isPvt(s)).length)),
+    tile('data-cat="all"','schools','All Govt schools',C.red),
+    tile('data-pvt="1"','schools','Private schools','#7048e8',S.schools.filter(isPvt).length),
     tile('data-add="schools"','plus','Add school',C.green),
     tile('data-bulk="schools"','bulk','Bulk add schools',C.green),
     tile('data-ids="1"','key','Login IDs &amp; PINs',C.plum,nopin?nopin+' new':'')])+
@@ -1665,13 +1674,15 @@ function vMdm(){
 
 function vSchools(){
   if(mySid()){const s=school(mySid());return s?vMyHome():''}
-  let rows=[...S.schools].sort((a,b)=>a.name.localeCompare(b.name));
+  const pv=ui.mg==='Private';const base=S.schools.filter(s=>isPvt(s)===pv);
+  let rows=[...base].sort((a,b)=>a.name.localeCompare(b.name));
   const pend=s=>s.pending||!s.cat;
   if(ui.schoolCat==='pend')rows=rows.filter(pend);else if(ui.schoolCat!=='all')rows=rows.filter(s=>s.cat===ui.schoolCat);
   const q=ui.q.toLowerCase();if(q)rows=rows.filter(s=>[s.name,s.udise,s.sid,s.village,s.head].join(' ').toLowerCase().includes(q));
-  const head=ui.schoolCat==='all'?'Schools':ui.schoolCat==='pend'?'Profile not filled':catName(ui.schoolCat)+' Schools';
+  const head=(pv?'Private ':'Govt ')+(ui.schoolCat==='all'?'Schools':ui.schoolCat==='pend'?'schools · profile not filled':catName(ui.schoolCat)+' Schools');
   return title(head,'schools','School',1)+
-  `<div class="chips">${[['all','All'],...CATS,['pend','Profile not filled']].map(([c,n])=>`<button class="chip" data-cat="${c}" aria-pressed="${ui.schoolCat===c}">${n}<i>${c==='all'?S.schools.length:c==='pend'?S.schools.filter(pend).length:S.schools.filter(s=>s.cat===c).length}</i></button>`).join('')}</div>
+  `<div class="chips" style="margin-bottom:6px"><button class="chip" data-mg="Govt" aria-pressed="${!pv}">Government<i>${S.schools.filter(s=>!isPvt(s)).length}</i></button><button class="chip" data-mg="Private" aria-pressed="${pv}">Private<i>${S.schools.filter(isPvt).length}</i></button></div>
+  <div class="chips">${[['all','All'],...CATS,['pend','Profile not filled']].map(([c,n])=>`<button class="chip" data-cat="${c}" aria-pressed="${ui.schoolCat===c}">${n}<i>${c==='all'?base.length:c==='pend'?base.filter(pend).length:base.filter(s=>s.cat===c).length}</i></button>`).join('')}</div>
   <input class="search" id="q" type="search" placeholder="Search name, UDISE, School ID, village" value="${esc(ui.q)}">
   <div class="list">${rows.length?rows.map(s=>`<button class="row" data-sch="${esc(s.id)}" data-sub="profile"><div class="av">${s.photos?.[0]?`<img src="${blob(s.photos[0].id)}" alt="">`:esc(s.cat||'NEW')}</div><div class="m"><b>${esc(s.name)}</b><small>${esc((s.pending?['HOI: '+(s.head||'—'),'profile not filled yet']:[s.sid,s.udise&&'UDISE '+s.udise,s.village]).filter(Boolean).join(' · '))}</small></div>${hasPin(s)?'':'<span class="tag">No PIN</span>'}</button>`).join(''):empty('No schools here yet','Tap “School” to add one, or “Bulk” to add many at once.')}</div>`;
 }
@@ -1733,7 +1744,7 @@ function openSchool(id,sub='profile'){
   let b='';
   if(sub==='profile'){
     const cover=s.photos?.[0];
-    const kv=[['Sub-section',catName(s.cat)+' School'],['School ID',s.sid],['UDISE code',s.udise],['Head',s.head],['Phone',s.phone],['Email',s.email],['Location',s.village],['Established',s.est],['Medium',s.medium],['Students',studs(s)],['Staff posted',S.staff.filter(x=>x.school===id).length]];
+    const kv=[['Type',mgName(s)+' school'],['Sub-section',catName(s.cat)+' School'],['School ID',s.sid],['UDISE code',s.udise],['Head',s.head],['Phone',s.phone],['Email',s.email],['Location',s.village],['Established',s.est],['Medium',s.medium],['Students',studs(s)],['Staff posted',S.staff.filter(x=>x.school===id).length]];
     b=`${cover?`<div class="hero"><img src="${blob(cover.id)}" alt=""></div>`:''}<dl class="kv">${kv.filter(([,v])=>v!==undefined&&v!=='').map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${ed?`<div class="acts" style="margin-top:16px"><button class="pri" id="sedit">Edit profile</button></div>`:''}
     ${isAdmin()?`<div class="box"><h4>School login</h4><p class="help" style="margin:0 0 10px">Login ID <span class="badge">${esc(loginId(s))}</span>${s.udise?'':' (add a UDISE code to use it as the login ID)'} · PIN ${hasPin(s)?'is set':'<b style="color:var(--acc)">not set yet</b>'}</p><div class="acts"><button id="spin">${s.cred?'Reset PIN':'Create PIN'}</button></div></div>`:''}`;
@@ -1893,9 +1904,9 @@ function adminPinForm(back){
 
 /* ---------- bulk import ---------- */
 const BULK={
- schools:{t:'Add schools in bulk',order:['udise','head'],labels:'UDISE code, Name of HOI',
-  hdr:[['udise',/udise|code/],['head',/head|hoi|incharge|principal|name/]],
-  ph:'01080100101, Ab. Rashid Lone\n01080100203, Shazia Akhter\n01080100305, Mohammad Iqbal'},
+ schools:{t:'Add schools in bulk',order:['udise','head','mgmt'],labels:'UDISE code, Name of HOI, Govt or Private (leave empty for Govt)',
+  hdr:[['udise',/udise|code/],['mgmt',/govt|private|manag|type/],['head',/head|hoi|incharge|principal|name/]],
+  ph:'01080100101, Ab. Rashid Lone\n01080100203, Shazia Akhter, Private\n01080100305, Mohammad Iqbal, Govt'},
  staff:{t:'Add staff in bulk',order:['name','desig','school','empid','subject','phone','dob','doj','qual','status'],labels:'Name, Designation, School (UDISE, School ID or exact name), Employee ID, Subject, Phone, Date of birth, Date of joining, Qualification, Status',
   hdr:[['school',/school|posting|posted|place|udise/],['desig',/desig|post\b|rank|cadre/],['empid',/emp|\bid\b|code/],['subject',/subj/],['dob',/birth|dob/],['doj',/join|doj|appoint/],['phone',/phone|mob|contact/],['qual',/qual/],['status',/status/],['name',/name/]],
   ph:'Mohammad Ashraf, Lecturer, 01080100101, EMP1023, Physics\nShazia Bano, Master\nFayaz Ahmad, Teacher\nGh. Mohammad, Orderly'}};
@@ -1924,7 +1935,7 @@ function parseBulk(col,text,def){
     const r={o,st:'new',note:''};
     if(col==='schools'){
       if(!o.udise){r.st='err';r.note='No UDISE code';o.name=o.head||'';out.push(r);return}
-      o.name='School · UDISE '+o.udise;o.pending=true;o.cat='';
+      o.name='School · UDISE '+o.udise;o.pending=true;o.cat='';o.mgmt=/priv|pvt/i.test(o.mgmt||'')||(!o.mgmt&&ui.mg==='Private')?'Private':'Govt';
     }
     if(!o.name){r.st='err';r.note='No name';out.push(r);return}
     if(col==='schools'){
@@ -2046,28 +2057,28 @@ const FAC=[
  ['bld_blank','Building details not filled',b=>!Object.keys(b).some(k=>b[k]!==''&&b[k]!==undefined)]];
 const facOk=(s,k)=>{if(!k||k==='all')return true;const f=FAC.find(x=>x[0]===k);return f?f[2](s.bld||{}):true};
 const REP={
- schools:{t:'Schools',g:[[2,'Sub-section'],[8,'Village'],[15,'Building condition']],sum:[11,12,13],f:['cat','pend','fac','fac2'],cols:['School ID','School name','Sub-section','UDISE code','HOI','HOI designation','Phone','Email','Village','Year est.','Medium','Boys','Girls','Total students','Building','Building condition','Dilapidated buildings','Unsafe buildings','Classrooms','Other rooms','Toilets (boys)','Toilets (girls)','Drinking water','Electricity','Ramp','MDM kitchen shed','Library','Science lab','STEM lab','Astrophysics lab','Computers','ICT / smart class','Playground','Boundary wall','Land (kanals)','Building remarks','Staff posted','Profile filled','Login PIN set'],
-  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.pend==='all'||(o.pend==='yes')===!!(s.pending||!s.cat))&&facOk(s,o.fac)&&facOk(s,o.fac2)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const b=s.bld||{};return [s.sid,s.name,catName(s.cat),s.udise,s.head,s.hoiDesig,s.phone,s.email,s.village,s.est,s.medium,num(s.boys),num(s.girls),studs(s),b.own,b.cond,b.dilap,b.unsafe,b.rooms,b.other,b.tb,b.tg,b.water,b.power,b.ramp,b.kitchen,b.library,b.lab,b.stem,b.astro,b.computers,b.ict,b.ground,b.wall,b.land,b.remarks,S.staff.filter(x=>x.school===s.id).length,s.pending||!s.cat?'No':'Yes',s.cred?'Yes':'No']})},
- bldg:{t:'School building & facilities',get g(){return [[2,'Sub-section'],...BLD.map((f,i)=>[3+i,f.l]).filter(([i])=>BLD[i-3].t==='select')]},get sum(){return BLD.map((f,i)=>f.t==='number'?3+i:-1).filter(i=>i>0)},f:['cat','school','fac','fac2'],
+ schools:{t:'Schools',g:[[39,'Govt / Private'],[2,'Sub-section'],[8,'Village'],[15,'Building condition']],sum:[11,12,13],f:['mg','cat','pend','fac','fac2'],cols:['School ID','School name','Sub-section','UDISE code','HOI','HOI designation','Phone','Email','Village','Year est.','Medium','Boys','Girls','Total students','Building','Building condition','Dilapidated buildings','Unsafe buildings','Classrooms','Other rooms','Toilets (boys)','Toilets (girls)','Drinking water','Electricity','Ramp','MDM kitchen shed','Library','Science lab','STEM lab','Astrophysics lab','Computers','ICT / smart class','Playground','Boundary wall','Land (kanals)','Building remarks','Staff posted','Profile filled','Login PIN set','Govt / Private'],
+  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&mgOk(s,o)&&(o.pend==='all'||(o.pend==='yes')===!!(s.pending||!s.cat))&&facOk(s,o.fac)&&facOk(s,o.fac2)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const b=s.bld||{};return [s.sid,s.name,catName(s.cat),s.udise,s.head,s.hoiDesig,s.phone,s.email,s.village,s.est,s.medium,num(s.boys),num(s.girls),studs(s),b.own,b.cond,b.dilap,b.unsafe,b.rooms,b.other,b.tb,b.tg,b.water,b.power,b.ramp,b.kitchen,b.library,b.lab,b.stem,b.astro,b.computers,b.ict,b.ground,b.wall,b.land,b.remarks,S.staff.filter(x=>x.school===s.id).length,s.pending||!s.cat?'No':'Yes',s.cred?'Yes':'No',mgName(s)]})},
+ bldg:{t:'School building & facilities',get g(){return [[2,'Sub-section'],...BLD.map((f,i)=>[3+i,f.l]).filter(([i])=>BLD[i-3].t==='select')]},get sum(){return BLD.map((f,i)=>f.t==='number'?3+i:-1).filter(i=>i>0)},f:['mg','cat','school','fac','fac2'],
   cols:()=>['School','UDISE','Sub-section',...BLD.map(f=>f.l)],
-  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.school==='all'||s.id===o.school)&&facOk(s,o.fac)&&facOk(s,o.fac2)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const b=s.bld||{};return [s.name,s.udise,catName(s.cat),...BLD.map(f=>{const v=b[f.k];return v===undefined||v===''?'':f.t==='number'?num(v):v})]})},
- bldsum:{t:'Building facilities — zone summary',g:[[0,'Sub-section']],sum:[],f:['cat'],cols:['Sub-section','Facility','Yes / complete','No','Partial','Not filled'],
-  rows:o=>{const out=[];CATS.filter(([c])=>o.cat==='all'||o.cat===c).forEach(([c,n])=>{const sc=S.schools.filter(s=>s.cat===c);if(!sc.length)return;
+  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&mgOk(s,o)&&(o.school==='all'||s.id===o.school)&&facOk(s,o.fac)&&facOk(s,o.fac2)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const b=s.bld||{};return [s.name,s.udise,catName(s.cat),...BLD.map(f=>{const v=b[f.k];return v===undefined||v===''?'':f.t==='number'?num(v):v})]})},
+ bldsum:{t:'Building facilities — zone summary',g:[[0,'Sub-section']],sum:[],f:['mg','cat'],cols:['Sub-section','Facility','Yes / complete','No','Partial','Not filled'],
+  rows:o=>{const out=[];CATS.filter(([c])=>o.cat==='all'||o.cat===c).forEach(([c,n])=>{const sc=S.schools.filter(s=>s.cat===c&&mgOk(s,o));if(!sc.length)return;
     BLD.filter(f=>f.t==='select'&&(f.o===YN||f.k==='wall')).forEach(f=>{let y=0,no=0,p=0,nf=0;sc.forEach(s=>{const v=(s.bld||{})[f.k];if(v==='Yes'||v==='Complete')y++;else if(v==='No'||v==='None')no++;else if(v==='Partial')p++;else nf++});out.push([n,f.l,y,no,f.k==='wall'?p:'',nf])});
     [['dilap','Schools with dilapidated buildings'],['unsafe','Schools with unsafe buildings']].forEach(([k,l])=>{let y=0,nf=0;sc.forEach(s=>{const v=(s.bld||{})[k];if(v===undefined||v==='')nf++;else if(num(v)>0)y++});out.push([n,l,y,sc.length-y-nf,'',nf])});
     const cnd={};sc.forEach(s=>{const v=(s.bld||{}).cond||'';cnd[v]=(cnd[v]||0)+1});['Good','Needs minor repair','Needs major repair','Unsafe'].forEach(k=>out.push([n,'Condition: '+k,cnd[k]||0,'','','']))});return out}},
- staff:{t:'Teachers & staff',g:[[4,'School (place of posting)'],[1,'Designation'],[6,'Sub-section'],[13,'Status']],f:['cat','school','desig','status'],cols:['Name','Designation','Subject','Section (ZEO office)','Place of posting','School UDISE','Sub-section','Employee ID','Phone','Qualification','Date of birth','Date of joining','Retirement (60 yrs)','Status'],
-  rows:o=>S.staff.filter(x=>{const sc=school(x.school);const g=(SF.find(f=>f[0]===o.desig)||SF[0])[2];return (o.school==='all'||(o.school==='zone'?!x.school:x.school===o.school))&&(o.cat==='all'||sc?.cat===o.cat)&&g(x)&&(o.status==='all'||(x.status||'Regular')===o.status)}).sort((a,b)=>placeName(a.school).localeCompare(placeName(b.school))||a.name.localeCompare(b.name)).map(x=>{const sc=school(x.school);let ret='';if(x.dob){const d=new Date(x.dob+'T00:00');if(!isNaN(d)){d.setFullYear(d.getFullYear()+60);ret=d.toISOString().slice(0,10)}}return [x.name,x.desig,x.subject,x.section,placeName(x.school),sc?.udise,catName(sc?.cat),x.empid,x.phone,x.qual,fdate(x.dob),fdate(x.doj),fdate(ret),x.status||'Regular']})},
- students:{t:'Students (one row per school)',g:[[2,'Sub-section']],sumFrom:3,f:['cat','school'],cols:()=>['School','UDISE','Sub-section',...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[`${c==='KG'?'KG':'Class '+c} boys`,`${c==='KG'?'KG':'Class '+c} girls`]),'Total boys','Total girls','Total','CWSN','SC/ST'],
-  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.school==='all'||s.id===o.school)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const st=s.stu||{};return [s.name,s.udise,catName(s.cat),...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[st[c]?.b??'',st[c]?.g??'']),num(s.boys),num(s.girls),studs(s),s.cwsn,s.scst]})},
- studcls:{t:'Students (class-wise under each school)',g:[[0,'School'],[2,'Sub-section'],[3,'Class']],sum:[4,5,6],f:['cat','school'],cols:['School','UDISE','Sub-section','Class','Boys','Girls','Total'],
-  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.school==='all'||s.id===o.school)).sort((a,b)=>a.name.localeCompare(b.name)).flatMap(s=>{const st=s.stu||{};return (CLS[s.cat]||CLS.HS).filter(c=>st[c]&&(num(st[c].b)||num(st[c].g))).map(c=>[s.name,s.udise,catName(s.cat),c==='KG'?'KG':'Class '+c,num(st[c].b),num(st[c].g),num(st[c].b)+num(st[c].g)])})},
- studzone:{t:'Students (zone total for each class)',g:[[0,'Sub-section']],sum:[2,3,4],f:['cat'],cols:['Sub-section','Class','Boys','Girls','Total','Schools'],
-  rows:o=>{const out=[];CATS.filter(([c])=>o.cat==='all'||o.cat===c).forEach(([c,n])=>{const sc=S.schools.filter(s=>s.cat===c);(CLS[c]||[]).forEach(k=>{let b=0,g=0,m=0;sc.forEach(s=>{const r=(s.stu||{})[k];if(r&&(num(r.b)||num(r.g))){b+=num(r.b);g+=num(r.g);m++}});if(b||g)out.push([n,k==='KG'?'KG':'Class '+k,b,g,b+g,m])})});return out}},
- results:{t:'Results',g:[[0,'School'],[4,'Class'],[3,'Year']],sum:[5,6],f:['cat','school','year'],cols:['School','UDISE','Sub-section','Year','Class','Appeared','Passed','Pass %','Distinctions','First division','Topper','Topper %'],
-  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&(o.school==='all'||s.id===o.school)).flatMap(s=>(s.res||[]).filter(r=>!o.year||String(r.year)===String(o.year)).map(r=>[s.name,s.udise,catName(s.cat),r.year,r.cls,num(r.appeared),num(r.passed),num(r.appeared)?Math.round(num(r.passed)/num(r.appeared)*100):'',r.dist,r.first,r.topper,r.tpct]))},
- mdm:{t:'MDM reports',g:[[1,'School'],[0,'Date'],[3,'Sub-section']],sum:[4,5],f:['cat','school','month'],cols:['Date','School','UDISE','Sub-section','Total students','Total students meals served','% served'],
-  rows:o=>S.mdm.filter(m=>{const sc=school(m.school);return (!o.month||String(m.date).startsWith(o.month))&&(o.school==='all'||m.school===o.school)&&(o.cat==='all'||sc?.cat===o.cat)}).sort((a,b)=>String(a.date).localeCompare(String(b.date))||sname(a.school).localeCompare(sname(b.school))).map(m=>{const sc=school(m.school);return [fdate(m.date),sname(m.school),sc?.udise,catName(sc?.cat),m.enrolled,m.served,num(m.enrolled)?Math.round(num(m.served)/num(m.enrolled)*100):'']})},
+ staff:{t:'Teachers & staff',g:[[4,'School (place of posting)'],[1,'Designation'],[6,'Sub-section'],[13,'Status']],f:['mg','cat','school','desig','status'],cols:['Name','Designation','Subject','Section (ZEO office)','Place of posting','School UDISE','Sub-section','Employee ID','Phone','Qualification','Date of birth','Date of joining','Retirement (60 yrs)','Status'],
+  rows:o=>S.staff.filter(x=>{const sc=school(x.school);const g=(SF.find(f=>f[0]===o.desig)||SF[0])[2];return (o.school==='all'||(o.school==='zone'?!x.school:x.school===o.school))&&(o.cat==='all'||sc?.cat===o.cat)&&(!o.mg||o.mg==='all'||(!!sc&&mgOk(sc,o)))&&g(x)&&(o.status==='all'||(x.status||'Regular')===o.status)}).sort((a,b)=>placeName(a.school).localeCompare(placeName(b.school))||a.name.localeCompare(b.name)).map(x=>{const sc=school(x.school);let ret='';if(x.dob){const d=new Date(x.dob+'T00:00');if(!isNaN(d)){d.setFullYear(d.getFullYear()+60);ret=d.toISOString().slice(0,10)}}return [x.name,x.desig,x.subject,x.section,placeName(x.school),sc?.udise,catName(sc?.cat),x.empid,x.phone,x.qual,fdate(x.dob),fdate(x.doj),fdate(ret),x.status||'Regular']})},
+ students:{t:'Students (one row per school)',g:[[2,'Sub-section']],sumFrom:3,f:['mg','cat','school'],cols:()=>['School','UDISE','Sub-section',...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[`${c==='KG'?'KG':'Class '+c} boys`,`${c==='KG'?'KG':'Class '+c} girls`]),'Total boys','Total girls','Total','CWSN','SC/ST'],
+  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&mgOk(s,o)&&(o.school==='all'||s.id===o.school)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const st=s.stu||{};return [s.name,s.udise,catName(s.cat),...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[st[c]?.b??'',st[c]?.g??'']),num(s.boys),num(s.girls),studs(s),s.cwsn,s.scst]})},
+ studcls:{t:'Students (class-wise under each school)',g:[[0,'School'],[2,'Sub-section'],[3,'Class']],sum:[4,5,6],f:['mg','cat','school'],cols:['School','UDISE','Sub-section','Class','Boys','Girls','Total'],
+  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&mgOk(s,o)&&(o.school==='all'||s.id===o.school)).sort((a,b)=>a.name.localeCompare(b.name)).flatMap(s=>{const st=s.stu||{};return (CLS[s.cat]||CLS.HS).filter(c=>st[c]&&(num(st[c].b)||num(st[c].g))).map(c=>[s.name,s.udise,catName(s.cat),c==='KG'?'KG':'Class '+c,num(st[c].b),num(st[c].g),num(st[c].b)+num(st[c].g)])})},
+ studzone:{t:'Students (zone total for each class)',g:[[0,'Sub-section']],sum:[2,3,4],f:['mg','cat'],cols:['Sub-section','Class','Boys','Girls','Total','Schools'],
+  rows:o=>{const out=[];CATS.filter(([c])=>o.cat==='all'||o.cat===c).forEach(([c,n])=>{const sc=S.schools.filter(s=>s.cat===c&&mgOk(s,o));(CLS[c]||[]).forEach(k=>{let b=0,g=0,m=0;sc.forEach(s=>{const r=(s.stu||{})[k];if(r&&(num(r.b)||num(r.g))){b+=num(r.b);g+=num(r.g);m++}});if(b||g)out.push([n,k==='KG'?'KG':'Class '+k,b,g,b+g,m])})});return out}},
+ results:{t:'Results',g:[[0,'School'],[4,'Class'],[3,'Year']],sum:[5,6],f:['mg','cat','school','year'],cols:['School','UDISE','Sub-section','Year','Class','Appeared','Passed','Pass %','Distinctions','First division','Topper','Topper %'],
+  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&mgOk(s,o)&&(o.school==='all'||s.id===o.school)).flatMap(s=>(s.res||[]).filter(r=>!o.year||String(r.year)===String(o.year)).map(r=>[s.name,s.udise,catName(s.cat),r.year,r.cls,num(r.appeared),num(r.passed),num(r.appeared)?Math.round(num(r.passed)/num(r.appeared)*100):'',r.dist,r.first,r.topper,r.tpct]))},
+ mdm:{t:'MDM reports',g:[[1,'School'],[0,'Date'],[3,'Sub-section']],sum:[4,5],f:['mg','cat','school','month'],cols:['Date','School','UDISE','Sub-section','Total students','Total students meals served','% served'],
+  rows:o=>S.mdm.filter(m=>{const sc=school(m.school);return (!o.month||String(m.date).startsWith(o.month))&&(o.school==='all'||m.school===o.school)&&(o.cat==='all'||sc?.cat===o.cat)&&(!o.mg||o.mg==='all'||(!!sc&&mgOk(sc,o)))}).sort((a,b)=>String(a.date).localeCompare(String(b.date))||sname(a.school).localeCompare(sname(b.school))).map(m=>{const sc=school(m.school);return [fdate(m.date),sname(m.school),sc?.udise,catName(sc?.cat),m.enrolled,m.served,num(m.enrolled)?Math.round(num(m.served)/num(m.enrolled)*100):'']})},
  accounts:{t:'Accounts (cash book)',g:[[2,'Account head'],[1,'Type']],sum:[3],f:['from','to','head'],cols:['Date','Type','Account head','Amount (₹)','School','Voucher no.','Remarks'],
   rows:o=>S.accounts.filter(a=>(!o.from||a.date>=o.from)&&(!o.to||a.date<=o.to)&&(o.head==='all'||a.head===o.head)).sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(a=>[fdate(a.date),a.type==='receipt'?'Receipt':'Expenditure',a.head,num(a.amount),a.school?sname(a.school):'Zone office',a.voucher,a.remarks])},
  transfers:{t:'Transfers',g:[[3,'New place'],[1,'Designation']],f:['from','to'],cols:['Employee','Designation','From','To','Order no.','Order date','Relieving date','Done by','Remarks'],
@@ -2108,6 +2119,7 @@ function openReports(kind){
   if(!isAdmin())return;kind=kind||'schools';const R=REP[kind];
   const years=[...new Set(S.schools.flatMap(s=>(s.res||[]).map(r=>String(r.year))))].sort().reverse();
   const FF={
+   mg:{k:'r_mg',l:'Govt / Private',t:'select',o:[['all','Govt and Private'],['Govt','Government only'],['Private','Private only']]},
    cat:{k:'r_cat',l:'Sub-section',t:'select',o:[['all','All sub-sections'],...CATS.map(([c,n])=>[c,n])]},
    pend:{k:'r_pend',l:'Profile',t:'select',o:[['all','All schools'],['no','Profile filled'],['yes','Profile not filled']]},
    school:{k:'r_school',l:'School',t:'select',o:[['all','All schools'],...(kind==='staff'?[['zone','Zonal Education Office']]:[]),...schoolOpts()]},
@@ -2131,7 +2143,7 @@ function openReports(kind){
   const opts=()=>{const o={};R.f.forEach(k=>{const el=$('f_'+FF[k].k);o[k]=el?el.value:''});return o};
   const build=()=>{const cols=typeof R.cols==='function'?R.cols():R.cols;const rows=R.rows(opts());return {cols,rows}};
   const gsel=()=>$('f_r_grp')?$('f_r_grp').value:'none';const gname=()=>{const g=G.find(x=>String(x[0])===gsel());return g?g[1]:''};
-  const titleOf=()=>{const o=opts();return R.t+(o.cat&&o.cat!=='all'?' · '+catName(o.cat):'')};
+  const titleOf=()=>{const o=opts();return R.t+(o.mg&&o.mg!=='all'?' · '+(o.mg==='Private'?'Private':'Government')+' schools':'')+(o.cat&&o.cat!=='all'?' · '+catName(o.cat):'')};
   const subOf=()=>{const o=opts();return [o.month,o.from&&('from '+fdate(o.from)),o.to&&('to '+fdate(o.to)),...[o.fac,o.fac2].map(k=>(FAC.find(x=>x[0]===k)||[,''])[1])].filter(Boolean).join(' · ')||'All records'};
   const show=()=>{const {cols,rows}=build();const ns=sections(R,cols,rows,gsel()).length;$('rcount').textContent=`${rows.length} row${rows.length===1?'':'s'} · ${cols.length} columns`+(gsel()!=='none'&&rows.length?` · ${ns} sub-heading${ns===1?'':'s'}`:'')+(rows.length>8?' · preview shows first 8':'');
     const t=document.createElement('table');t.className='t';t.style.fontSize='13px';const hr=t.insertRow();cols.forEach(c=>{const th=document.createElement('th');th.textContent=c;th.style.whiteSpace='nowrap';th.style.textAlign='left';hr.appendChild(th)});
@@ -2292,7 +2304,7 @@ function act(d){
     else if(d.do==='ph')openSchool(id,'photos');
     else if(d.do==='prof')openForm('schools',sc,back);
     return}
-  if(d.go){go(d.go)}
+  if(d.go){if(d.go==='schools')ui.mg='Govt';go(d.go)}
   else if(d.sch)openSchool(d.sch,d.sub||'profile');
   else if(d.ids)openIds();
   else if(d.sfgo){ui.staffF=d.sfgo;go('establishment')}
@@ -2300,7 +2312,9 @@ function act(d){
   else if(d.pin)adminPinForm();
   else if(d.out){setSess(null);toast('Signed out')}
   else if(d.addstaff)openForm('staff',{school:d.addstaff});
-  else if(d.cat){ui.schoolCat=d.cat;if(ui.tab!=='schools')go('schools');else render()}
+  else if(d.mg){ui.mg=d.mg;ui.schoolCat='all';render()}
+  else if(d.pvt){ui.mg='Private';ui.schoolCat='all';if(ui.tab!=='schools')go('schools');else render()}
+  else if(d.cat){if(ui.tab!=='schools')ui.mg='Govt';ui.schoolCat=d.cat;if(ui.tab!=='schools')go('schools');else render()}
   else if(d.af){ui.acctF=d.af;render()}
   else if(d.sf){ui.staffF=d.sf;render()}
   else if(d.add)openForm(d.add);
