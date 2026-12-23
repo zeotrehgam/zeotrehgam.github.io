@@ -220,6 +220,23 @@ table.t{width:100%;border-collapse:collapse;font-size:15px}
 .tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap;background:var(--acc2);color:var(--acc)}.tag.new{background:var(--okbg);color:var(--ok)}
 .sum{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .pin{font-size:20px;font-weight:700;letter-spacing:.08em}
+.fs{--c:#2e5aa8;border:1px solid color-mix(in srgb,var(--c) 35%,var(--line));border-radius:18px;overflow:hidden;margin-bottom:16px}
+.fs>h4{margin:0;display:flex;align-items:center;gap:12px;padding:12px 14px;font-size:17px;line-height:1.2;background:color-mix(in srgb,var(--c) 13%,var(--panel))}
+.fs>h4 i{width:38px;height:38px;flex:none;border-radius:12px;background:var(--c);color:#fff;display:grid;place-items:center}.fs>h4 i svg{width:22px;height:22px}
+.fs>div{padding:14px 14px 4px}
+.sp{display:flex;gap:14px;align-items:center;margin-bottom:16px;padding:14px;border-radius:18px;background:var(--acc2)}
+.sp>div:first-child{background:var(--panel)!important;border:3px solid var(--panel);box-shadow:0 2px 10px #0003}
+dialog:has(.fs) .dh{background:linear-gradient(135deg,#c8371e,#8f2414);color:#fff;border:0}dialog:has(.fs) .x{background:#fff3;color:#fff}
+form:has(.fs) .f input:focus,form:has(.fs) .f select:focus{border-color:var(--acc);background:var(--panel)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{min-height:46px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);font-weight:600}
+.seg button[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
+.stay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;margin-bottom:12px;padding:12px;border-radius:14px;background:var(--okbg);color:var(--ok)}
+.stay p{grid-column:1/-1;margin:0;font-size:14px;font-weight:600}.stay b{display:block;font-size:28px;line-height:1.1}.stay span{font-size:13px}
+.po{border:1px solid var(--line);border-radius:14px;padding:12px 12px 2px;margin-bottom:12px}
+.po h5{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px}.po h5 i{width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-style:normal;font-size:14px}
+.po input[type=date]{font-size:14px;padding:0 6px}
+.po .help{font-weight:600;color:var(--ok)}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
 </style>
@@ -515,8 +532,8 @@ function field(f,v){
   return `<label class="f"><span>${esc(f.l)}${f.req?' *':''}</span>${inp}</label>`;
 }
 function fieldsHtml(fs,item){
-  let h='',buf=[];const flush=()=>{if(buf.length){h+=`<div class="two">${buf.join('')}</div>`;buf=[]}};
-  fs.forEach(f=>{if(f.h||f.box){flush();h+=f.h?`<h4 style="margin:20px 0 10px;padding-top:14px;border-top:1px solid var(--line);font-size:17px">${f.h}</h4>`:`<div id="${f.box}"></div>`;return}const x=field(f,item?.[f.k]);if(f.half){buf.push(x);if(buf.length===2)flush()}else{flush();h+=x}});flush();return h;
+  let h='',buf=[],sec=0;const flush=()=>{if(buf.length){h+=`<div class="two">${buf.join('')}</div>`;buf=[]}};
+  fs.forEach(f=>{if(f.h||f.box){flush();h+=f.h?`${sec++?'</div></section>':''}<section class="fs" style="--c:${f.c}"><h4><i>${svg(f.i)}</i>${f.h}</h4><div>`:`<div id="${f.box}"></div>`;return}const x=field(f,item?.[f.k]);if(f.half){buf.push(x);if(buf.length===2)flush()}else{flush();h+=x}});flush();return h+(sec?'</div></section>':'');
 }
 function formD(ttl,fs,item,onSave,onDel,onBack){
   $('dt').textContent=ttl;
@@ -565,6 +582,7 @@ schools:(item)=>isAdmin()&&!item?.id?[
  {k:'est',l:'Year established',t:'number',half:1},
  {k:'medium',l:'Medium',t:'select',o:[['',''],['English','English'],['Urdu','Urdu'],['Hindi','Hindi'],['Other','Other']],half:1}],
 staff:(item)=>{const n=!item?.id;return [
+ {h:'Personal details',i:'user',c:'#2e5aa8'},
  {k:'name',l:'Full name',t:'text',req:1},
  {k:'empid',l:'Employee ID',t:'text',half:1},
  {k:'phone',l:'Phone',t:'tel',half:1},
@@ -572,24 +590,25 @@ staff:(item)=>{const n=!item?.id;return [
  {k:'qual',l:'Qualification',t:'text',half:1},
  {k:'subject',l:'Subject',t:'text',half:1},
  {k:'pgsub',l:'Subject in PG (optional)',t:'text',half:1},
- {h:'Service details'},
+ {h:'Service details',i:'book',c:'#1f7a7a'},
  {k:'doj',l:'Date of joining the department',t:'date'},
  {k:'djdesig',l:'Designation at the time of joining',t:'text',dl:DESIG},
  {k:'dop',l:'Date of promotion (optional)',t:'date'},
  {k:'desig',l:'Current designation',t:'select',o:[...(n?[['','Choose…']]:[]),...DESIG.map(d=>[d,d])],req:1},
  {k:'status',l:'Status',t:'select',o:[['Regular','Regular'],['Contractual','Contractual'],['On deputation','On deputation'],['Attached','Attached'],['Retired','Retired']]},
- {k:'section',l:'Section deals with (ZEO office staff)',t:'text',dl:SECTIONS},
- {h:'Present place of working'},
+ ...(item&&item.school===''?[{k:'section',l:'Section deals with',t:'text',dl:SECTIONS}]:[]),
+ {h:'Present place of working',i:'schools',c:'#c8371e'},
  {k:'school',l:'Working in school / office',t:'select',o:postingOpts()},
- {k:'post',l:'Working on',t:'select',o:[['','Choose…'],['Own post','Own post'],['Deployment','Deployment']],req:n},
+ {k:'post',l:'Working on *',t:'select',o:[['','Choose…'],['Own post','Own post'],['Deployment','Deployment']]},
  {k:'parent',l:'Name of parent school',t:'select',o:[['','Choose school…'],...[...S.schools].sort((a,b)=>a.name.localeCompare(b.name)).map(s=>[s.id,s.name+(s.cat?' ('+s.cat+')':'')]),['other','Not in this list (school of another zone)']]},
  {k:'parentx',l:'Write name of parent school',t:'text'},
  {k:'pzone',l:'Zone of parent school',t:'select',o:[['','Choose…'],...ZONES.map(z=>[z,z])],half:1},
  {k:'pdist',l:'District',t:'select',o:DISTS.map(z=>[z,z]),d:'Kupwara',half:1},
  {k:'wfrom',l:'Working here from (date)',t:'date',req:n},
  {box:'stayout'},
- {h:'Last postings'},
- {k:'fifth',l:'5th zone served',t:'select',o:YN},
+ {h:'Last three postings',i:'swap',c:'#8a3d6b'},
+ {k:'third',l:'3rd zone served',t:'select',o:YN,half:1},
+ {k:'fifth',l:'5th zone served',t:'select',o:YN,half:1},
  {box:'postbox'}]}
 };
 const ZONES=['Tangdar','Chamkote','Kupwara','Vilgam','Khumiriyal','Sogam','Handwara','Mawar','Rajwar','Drugmulla','Kralpora','Trehgam','Langate'];
@@ -624,10 +643,11 @@ function stay(a,b){
 }
 const parentName=x=>x.post!=='Deployment'?'':x.parent==='other'?x.parentx||'':x.parent?sname(x.parent):'';
 const stayNow=x=>x.status==='Retired'?'':stay(x.wfrom);
-const svcKv=x=>[['Joined as',x.djdesig],['Date of promotion',fdate(x.dop)],['Subject in PG',x.pgsub],['5th zone served',x.fifth],['Working on',x.post],['Parent school',parentName(x)],['Parent zone',x.pzone],['District',x.pdist],['Working here from',fdate(x.wfrom)],['Stay period',stayNow(x)]];
+const svcKv=x=>[['3rd zone served',x.third],['Joined as',x.djdesig],['Date of promotion',fdate(x.dop)],['Subject in PG',x.pgsub],['5th zone served',x.fifth],['Working on',x.post],['Parent school',parentName(x)],['Parent zone',x.pzone],['District',x.pdist],['Working here from',fdate(x.wfrom)],['Stay period',stayNow(x)]];
 const postLine=p=>[p.school,p.zone&&'Zone '+p.zone,p.desig,[fdate(p.from),fdate(p.to)].filter(Boolean).join(' to '),p.to&&stay(p.from,p.to)].filter(Boolean).join(' · ');
 const postsH=x=>(x.posts||[]).length?`<div class="box"><h4>Last postings</h4>${x.posts.map(p=>`<p class="help" style="margin:6px 0">${esc(postLine(p))}</p>`).join('')}</div>`:'';
 function staffFix(o){
+  if(!o.id&&!o.post)return 'Choose “Own post” or “Deployment”.';
   if(o.post==='Deployment'){
     if(!o.parent)return 'Choose the parent school.';
     if(o.parent==='other'){if(!o.parentx)return 'Write the name of the parent school.'}else o.parentx='';
@@ -641,33 +661,39 @@ function staffFix(o){
   for(const p of L){if(!p.school)return 'Write the school or office for every last posting.';if(p.from&&p.to&&p.to<p.from)return 'Last posting at '+p.school+': the “to” date is before the “from” date.'}
   o.posts=L;return '';
 }
+function pills(k){
+  const e=$('f_'+k),lab=e.closest('.f'),d=document.createElement('div'),g=document.createElement('div');
+  d.className='f';d.append(...lab.childNodes);lab.replaceWith(d);e.hidden=true;g.className='seg';d.append(g);
+  const bs=[...e.options].filter(o=>o.value).map(o=>{const b=document.createElement('button');b.type='button';b.textContent=o.text;b.onclick=()=>{e.value=e.value===o.value&&k!=='post'?'':o.value;show();e.dispatchEvent(new Event('change'))};g.append(b);return [b,o.value]});
+  const show=()=>bs.forEach(([b,v])=>b.setAttribute('aria-pressed',e.value===v));show();
+}
 function staffMore(item){
   if(!$('f_post'))return;
-  stPost=(item?.posts||[]).map(p=>({...p}));
+  stPost=(item?.posts||[]).map(p=>({...p}));while(stPost.length<3)stPost.push({school:'',zone:'',desig:'',from:'',to:''});
+  ['post','third','fifth'].forEach(pills);
   const row=k=>$('f_'+k).closest('.two')||$('f_'+k).closest('.f');
   const sync=()=>{const d=$('f_post').value==='Deployment';row('parent').hidden=!d;row('parentx').hidden=!d||$('f_parent').value!=='other';row('pzone').hidden=!d;
-    const w=$('f_wfrom').value,s=stay(w);$('stayout').innerHTML=`<p style="margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--okbg);color:var(--ok);font-weight:600">Stay period: ${s||(w?'date is in the future':'select the date above')}</p>`};
+    const w=$('f_wfrom').value,s=stay(w);const n=u=>(s.match(new RegExp('(\\d+) '+u))||[0,0])[1];
+    $('stayout').innerHTML=`<div class="stay"><p>${s?'Stay period':w?'This date is in the future':'Select the date to see the stay period'}</p>${s?['year','month','day'].map(u=>`<div><b>${n(u)}</b><span>${u}s</span></div>`).join(''):''}</div>`};
   $('f_post').onchange=sync;$('f_wfrom').onchange=$('f_wfrom').oninput=sync;
   $('f_parent').onchange=()=>{const v=$('f_parent').value;if(v&&v!=='other'){$('f_pzone').value='Trehgam';$('f_pdist').value='Kupwara'}else if($('f_pzone').value==='Trehgam')$('f_pzone').value='';sync()};
   sync();
   const box=$('postbox'),names=S.schools.map(s=>s.name).sort();
   const per=i=>{const p=stPost[i],s=p.to&&stay(p.from,p.to);$('lpst'+i).textContent=s?'Period: '+s:''};
   const draw=()=>{
-    box.innerHTML=stPost.map((p,i)=>`<div class="box" style="margin:0 0 10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>Posting ${i+1}</b><button type="button" class="add alt" data-lpx="${i}">Remove</button></div>
+    box.innerHTML=stPost.slice(0,3).map((p,i)=>`<div class="po"><h5><i>${i+1}</i>${['Last posting','Second last posting','Third last posting'][i]}</h5>
      ${field({k:'lp-school-'+i,l:'School / office',t:'text',dl:names},p.school)}
      <div class="two">${field({k:'lp-zone-'+i,l:'Zone',t:'select',o:[['','—'],...ZONES.map(z=>[z,z]),['Other','Other']]},p.zone)}${field({k:'lp-desig-'+i,l:'Designation',t:'text',dl:DESIG},p.desig)}</div>
-     <div class="two">${field({k:'lp-from-'+i,l:'From',t:'date'},p.from)}${field({k:'lp-to-'+i,l:'To',t:'date'},p.to)}</div><p class="help" id="lpst${i}" style="margin:0"></p></div>`).join('')+`<button type="button" class="add alt" id="lpadd" style="margin-bottom:14px">+ Add ${stPost.length?'another':'a'} posting</button>`;
+     <div class="two">${field({k:'lp-from-'+i,l:'From',t:'date'},p.from)}${field({k:'lp-to-'+i,l:'To',t:'date'},p.to)}</div><p class="help" id="lpst${i}"></p></div>`).join('');
     box.querySelectorAll('input,select').forEach(e=>{const [,k,i]=e.name.split('-');e.removeAttribute('name');e.oninput=e.onchange=()=>{stPost[i][k]=e.value.trim();per(i)}});
-    stPost.forEach((p,i)=>per(i));
-    box.querySelectorAll('[data-lpx]').forEach(b=>b.onclick=()=>{stPost.splice(+b.dataset.lpx,1);draw()});
-    $('lpadd').onclick=()=>{stPost.push({school:'',zone:'',desig:'',from:'',to:''});draw();$('f_lp-school-'+(stPost.length-1)).focus()};
+    stPost.slice(0,3).forEach((p,i)=>per(i));
   };
   draw();
 }
 let stPh,stBusy=false;
 function staffPhotoUI(item){
   const f=$('frm');if(!f)return;const cur=()=>stPh!==undefined?stPh:(item?.photo||'');
-  const w=document.createElement('div');w.style.cssText='display:flex;gap:14px;align-items:center;margin-bottom:14px';
+  const w=document.createElement('div');w.className='sp';
   const draw=()=>{const c=cur();w.innerHTML=`<div style="width:84px;height:84px;border-radius:50%;overflow:hidden;flex:none;background:var(--acc2);display:grid;place-items:center;color:var(--acc);font-weight:800;font-size:26px">${c?`<img src="${blob(c)}" alt="" style="width:100%;height:100%;object-fit:cover">`:esc(ini(item?.name||'?'))}</div>
     <div style="flex:1;min-width:0"><b style="font-size:14px">Photo (optional)</b><p class="help" style="margin:2px 0 8px" id="stmsg">${assets?'Upload a recent passport-size photo.':(db?'Photo upload needs edit access to this app.':'Photo upload works when the app is online.')}</p>
     ${assets?`<label style="display:inline-block;border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:14px;font-weight:600;cursor:pointer">${c?'Change photo':'Add photo'}<input type="file" id="stfile" accept="image/*" style="display:none"></label>`:''}
@@ -2212,8 +2238,8 @@ const REP={
     BLD.filter(f=>f.t==='select'&&(f.o===YN||f.k==='wall')).forEach(f=>{let y=0,no=0,p=0,nf=0;sc.forEach(s=>{const v=(s.bld||{})[f.k];if(v==='Yes'||v==='Complete')y++;else if(v==='No'||v==='None')no++;else if(v==='Partial')p++;else nf++});out.push([n,f.l,y,no,f.k==='wall'?p:'',nf])});
     [['dilap','Schools with dilapidated buildings'],['unsafe','Schools with unsafe buildings']].forEach(([k,l])=>{let y=0,nf=0;sc.forEach(s=>{const v=(s.bld||{})[k];if(v===undefined||v==='')nf++;else if(num(v)>0)y++});out.push([n,l,y,sc.length-y-nf,'',nf])});
     const cnd={};sc.forEach(s=>{const v=(s.bld||{}).cond||'';cnd[v]=(cnd[v]||0)+1});['Good','Needs minor repair','Needs major repair','Unsafe'].forEach(k=>out.push([n,'Condition: '+k,cnd[k]||0,'','','']))});return out}},
- staff:{t:'Teachers & staff',g:[[4,'School (place of posting)'],[1,'Designation'],[6,'Sub-section'],[13,'Status']],f:['mg','cat','school','desig','status'],cols:['Name','Designation','Subject','Section (ZEO office)','Place of posting','School UDISE','Sub-section','Employee ID','Phone','Qualification','Date of birth','Date of joining','Retirement (60 yrs)','Status','Designation at joining','Date of promotion','Subject in PG','5th zone served','Working on','Parent school','Parent zone','Parent district','Working here from','Stay period','Last postings'],
-  rows:o=>S.staff.filter(x=>{const sc=school(x.school);const g=(SF.find(f=>f[0]===o.desig)||SF[0])[2];return (o.school==='all'||(o.school==='zone'?!x.school:x.school===o.school))&&(o.cat==='all'||sc?.cat===o.cat)&&(!o.mg||o.mg==='all'||(!!sc&&mgOk(sc,o)))&&g(x)&&(o.status==='all'||(x.status||'Regular')===o.status)}).sort((a,b)=>placeName(a.school).localeCompare(placeName(b.school))||a.name.localeCompare(b.name)).map(x=>{const sc=school(x.school);let ret='';if(x.dob){const d=new Date(x.dob+'T00:00');if(!isNaN(d)){d.setFullYear(d.getFullYear()+60);ret=d.toISOString().slice(0,10)}}return [x.name,x.desig,x.subject,x.section,placeName(x.school),sc?.udise,catName(sc?.cat),x.empid,x.phone,x.qual,fdate(x.dob),fdate(x.doj),fdate(ret),x.status||'Regular',x.djdesig,fdate(x.dop),x.pgsub,x.fifth,x.post,parentName(x),x.pzone,x.pdist,fdate(x.wfrom),stayNow(x),(x.posts||[]).map(postLine).join(' | ')]})},
+ staff:{t:'Teachers & staff',g:[[4,'School (place of posting)'],[1,'Designation'],[6,'Sub-section'],[13,'Status']],f:['mg','cat','school','desig','status'],cols:['Name','Designation','Subject','Section (ZEO office)','Place of posting','School UDISE','Sub-section','Employee ID','Phone','Qualification','Date of birth','Date of joining','Retirement (60 yrs)','Status','Designation at joining','Date of promotion','Subject in PG','3rd zone served','5th zone served','Working on','Parent school','Parent zone','Parent district','Working here from','Stay period','Last postings'],
+  rows:o=>S.staff.filter(x=>{const sc=school(x.school);const g=(SF.find(f=>f[0]===o.desig)||SF[0])[2];return (o.school==='all'||(o.school==='zone'?!x.school:x.school===o.school))&&(o.cat==='all'||sc?.cat===o.cat)&&(!o.mg||o.mg==='all'||(!!sc&&mgOk(sc,o)))&&g(x)&&(o.status==='all'||(x.status||'Regular')===o.status)}).sort((a,b)=>placeName(a.school).localeCompare(placeName(b.school))||a.name.localeCompare(b.name)).map(x=>{const sc=school(x.school);let ret='';if(x.dob){const d=new Date(x.dob+'T00:00');if(!isNaN(d)){d.setFullYear(d.getFullYear()+60);ret=d.toISOString().slice(0,10)}}return [x.name,x.desig,x.subject,x.section,placeName(x.school),sc?.udise,catName(sc?.cat),x.empid,x.phone,x.qual,fdate(x.dob),fdate(x.doj),fdate(ret),x.status||'Regular',x.djdesig,fdate(x.dop),x.pgsub,x.third,x.fifth,x.post,parentName(x),x.pzone,x.pdist,fdate(x.wfrom),stayNow(x),(x.posts||[]).map(postLine).join(' | ')]})},
  students:{t:'Students (one row per school)',g:[[2,'Sub-section']],sumFrom:3,f:['mg','cat','school'],cols:()=>['School','UDISE','Sub-section',...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[`${c==='KG'?'KG':'Class '+c} boys`,`${c==='KG'?'KG':'Class '+c} girls`]),'Total boys','Total girls','Total','CWSN','SC/ST'],
   rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&mgOk(s,o)&&(o.school==='all'||s.id===o.school)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const st=s.stu||{};return [s.name,s.udise,catName(s.cat),...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[st[c]?.b??'',st[c]?.g??'']),num(s.boys),num(s.girls),studs(s),s.cwsn,s.scst]})},
  studcls:{t:'Students (class-wise under each school)',g:[[0,'School'],[2,'Sub-section'],[3,'Class']],sum:[4,5,6],f:['mg','cat','school'],cols:['School','UDISE','Sub-section','Class','Boys','Girls','Total'],
