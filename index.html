@@ -394,6 +394,12 @@ FB.makeOfficer=async(email,name)=>{ // nobody is shown the first password: the o
   await FB.setOfficer({email,name,at:new Date().toISOString()});FB.offEmail=email;await FB.mailReset(email)};
 
 
+/* ---- students: one private document per school (stud/<schoolId>) ---- */
+const stuOf=s=>s.exists?JSON.parse(s.data().j||'[]'):[];
+FB.stuGet=async sid=>stuOf(await fs.doc('stud/'+sid).get());
+FB.stuAll=async()=>{const o={};(await fs.collection('stud').get()).docs.forEach(d=>o[d.id]=JSON.parse(d.data().j||'[]'));return o};
+FB.stuTx=(sid,fn)=>fs.runTransaction(async t=>{const ref=fs.doc('stud/'+sid);const L=fn(stuOf(await t.get(ref)));const j=JSON.stringify(L);if(new Blob([j]).size>950000)throw {code:'too-big'};t.set(ref,{j,n:L.length,at:new Date().toISOString()});return L});
+
 /* ---- visits counter (one read and one write per visit) ---- */
 FB.visit=async()=>{
   const day=new Date(Date.now()+5.5*3600e3).toISOString().slice(0,10);const ref=fs.doc('stats/'+day);
@@ -486,7 +492,7 @@ const full=()=>isAdmin()||!!mySid();
 const OFF_ID='EZT-GRIEVANCE';
 const canEdit=sid=>isAdmin()||(!!sid&&sid===mySid());
 const adminCfg=()=>S.config.find(x=>x.id==='admin');
-function setSess(v){if(!v&&window.FB&&FB.ok&&FB.user){try{FB.signOut()}catch(e){}}sess=v;ui={...ui,tab:'home',q:'',staffF:'all'};closeD();$('login').dataset.mode='';render();scrollTo(0,0)}
+function setSess(v){if(!v&&window.FB&&FB.ok&&FB.user){try{FB.signOut()}catch(e){}}sess=v;STU={};stuText='';stuF={cls:'all',q:''};ui={...ui,tab:'home',q:'',staffF:'all'};closeD();$('login').dataset.mode='';render();scrollTo(0,0)}
 function vis(c){const id=mySid();if(!id)return S[c];if(c==='schools')return S.schools.filter(s=>s.id===id);if(c==='accounts')return[];return S[c].filter(x=>x.school===id)}
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const genPin=()=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return String(100000+a[0]%900000)};
@@ -502,7 +508,7 @@ function sessFromAuth(){
   else if(u.email===FB.ADMIN_EMAIL)sess={role:'admin'};
   else if(FB.offEmail&&String(u.email||'').toLowerCase()===FB.offEmail)sess={role:'griev'};
   else{const sid=Object.keys(FB.sdAuth).find(k=>FB.sdAuth[k]===u.email);sess=sid?{role:'school',sid}:sess&&sess.role==='school'?sess:null}
-  if(JSON.stringify(sess)!==was)render();
+  if(JSON.stringify(sess)!==was){STU={};render()}
 }
 async function chk(c,pin){return !!(c&&c.hash)&&await sha(c.salt+':'+pin)===c.hash}
 function nextSid(cat,extra){const pre='EZT-'+cat+'-';let n=0;S.schools.concat(extra||[]).forEach(s=>{if((s.sid||'').startsWith(pre))n=Math.max(n,parseInt(s.sid.slice(pre.length))||0)});return pre+String(n+1).padStart(3,'0')}
@@ -1633,6 +1639,144 @@ function schoolCardH(s){
    ${boxH(`Photos (${ph.length})`,ph.length?`<div class="ph">${ph.map((p,i)=>`<figure><img src="${blob(p.id)}" alt="Photo ${i+1}" loading="lazy"></figure>`).join('')}</div>`:'')}
   </div>`;
 }
+/* ---------- students, name by name: private to the school and the admin ---------- */
+let STU={},stuF={cls:'all',q:''},stuText='';
+const STUC=['KG','1','2','3','4','5','6','7','8','9','10','11','12'];
+const clsN=c=>c==='KG'?'KG':'Class '+c;
+const GEN={B:'Boy',G:'Girl',T:'Other'};
+const stuErr=x=>x&&x.code==='permission-denied'?'Firebase is not allowing this yet. The Firestore rules need updating.':x&&x.code==='too-big'?'This school has too many students for one list.':'Could not reach the database. Check the internet and try again.';
+const stuOk=sid=>isAdmin()||(!!sid&&sid===mySid());
+async function stuLoad(sid){if(!(window.FB&&FB.ok&&FB.user))throw {};return STU[sid]=await FB.stuGet(sid)}
+async function stuSave(sid,fn){
+  const L=STU[sid]=await FB.stuTx(sid,fn);const stu={};let B=0,G=0;
+  L.forEach(x=>{const k=x.gen==='B'?'b':x.gen==='G'?'g':'';if(!k)return;const c=stu[x.cls]=stu[x.cls]||{b:0,g:0};c[k]++;k==='b'?B++:G++});
+  await patchSchool(sid,{stu,boys:B,girls:G,stuDate:today()});return L;
+}
+const stuSort=(a,b)=>STUC.indexOf(a.cls)-STUC.indexOf(b.cls)||String(a.sec||'').localeCompare(String(b.sec||''))||num(a.roll)-num(b.roll)||a.name.localeCompare(b.name);
+const stuLine=x=>[clsN(x.cls)+(x.sec?' '+x.sec:''),x.roll&&'Roll '+x.roll,GEN[x.gen],x.fa&&'F: '+x.fa].filter(Boolean).join(' · ');
+const stuHit=(x,q)=>!q||[x.name,x.fa,x.mo,x.adm,x.roll,x.pen,x.mob].join(' ').toLowerCase().includes(q);
+const stuCols=['School','UDISE','Name','Class','Section','Roll no.','Gender','Father','Mother','Date of birth','Admission no.','PEN','Mobile','Category','CWSN'];
+const stuRow=(s,x)=>[s?.name,s?.udise,x.name,clsN(x.cls),x.sec,x.roll,GEN[x.gen],x.fa,x.mo,fdate(x.dob),x.adm,x.pen,x.mob,x.cat,x.cwsn];
+async function stuDl(rows,nm){if(!rows.length){toast('No students to download');return}try{await dls.save({filename:'Zone Trehgam - '+nm.replace(/[^A-Za-z0-9 ]/g,'').trim()+' - Students - '+today()+'.csv',data:toCsv(stuCols,rows)});toast('Downloaded')}catch(e){toast('Could not download')}}
+async function openStuds(sid,back){
+  if(!stuOk(sid))return;const s=school(sid);if(!s)return;
+  $('dt').textContent='Students · '+s.name;$('dbody').innerHTML='<div class="empty">Loading…</div>';openD();
+  try{await stuLoad(sid)}catch(x){$('dbody').innerHTML=`<div class="empty">${esc(stuErr(x))}</div>${back?'<div class="acts"><button id="stb">Back</button></div>':''}`;if($('stb'))$('stb').onclick=back;return}
+  if(!stuOk(sid))return;stuList(sid,back);
+}
+function stuList(sid,back){
+  const s=school(sid),L=STU[sid]||[];const me=()=>stuList(sid,back);const cs=STUC.filter(c=>L.some(x=>x.cls===c));if(stuF.cls!=='all'&&!cs.includes(stuF.cls))stuF.cls='all';
+  const n=g=>L.filter(x=>x.gen===g).length;
+  $('dt').textContent='Students · '+s.name;
+  $('dbody').innerHTML=`<div class="stats" style="margin-bottom:12px"><div class="stat hi"><b>${L.length}</b><span>Students</span></div><div class="stat"><b>${n('B')} / ${n('G')}</b><span>Boys / Girls</span></div></div>
+   <div class="acts" style="margin-bottom:12px"><button id="stbk">Bulk add</button><button class="pri" id="stn">+ Add student</button></div>
+   <div class="chips">${[['all','All',L.length],...cs.map(c=>[c,clsN(c),L.filter(x=>x.cls===c).length])].map(([k,l,c])=>`<button class="chip" data-stc="${k}" aria-pressed="${stuF.cls===k}">${l}<i>${c}</i></button>`).join('')}</div>
+   <input class="search" id="stq" type="search" placeholder="Search name, father, admission no." value="${esc(stuF.q)}"><div class="list" id="stl"></div><p class="help" id="stm" style="margin-top:8px"></p>
+   <div class="acts" style="margin-top:12px">${back?'<button id="stb">Back</button>':''}<button id="std">Download list</button></div>
+   <p class="help" style="margin-top:12px">Only this school and the admin can see these names.</p>`;
+  const hits=()=>L.filter(x=>(stuF.cls==='all'||x.cls===stuF.cls)&&stuHit(x,stuF.q.toLowerCase())).sort(stuSort);
+  const fill=()=>{const H=hits();$('stl').innerHTML=H.length?H.slice(0,200).map(x=>`<button class="row" data-sti="${esc(x.id)}"><div class="av">${esc(ini(x.name))}</div><div class="m"><b>${esc(x.name)}</b><small>${esc(stuLine(x))}</small></div>›</button>`).join(''):`<div class="empty">${L.length?'No student matches.':'No students added yet.'}</div>`;
+    $('stm').textContent=H.length>200?`Showing the first 200 of ${H.length}. Choose a class or search to see the others.`:'';
+    $('stl').querySelectorAll('[data-sti]').forEach(b=>b.onclick=()=>stuForm(sid,L.find(x=>x.id===b.dataset.sti),me))};
+  $('stq').oninput=e=>{stuF.q=e.target.value;fill()};fill();
+  $('dbody').querySelectorAll('[data-stc]').forEach(b=>b.onclick=()=>{stuF.cls=b.dataset.stc;me()});
+  $('stn').onclick=()=>stuForm(sid,null,me);$('stbk').onclick=()=>stuBulk(sid,me);$('std').onclick=()=>stuDl(hits().map(x=>stuRow(s,x)),s.name);
+  if($('stb'))$('stb').onclick=back;openD();
+}
+function stuForm(sid,x,back){
+  const s=school(sid);const cl=(CLS[s.cat]||STUC).map(c=>[c,clsN(c)]);let busy=false;
+  formD(x?'Edit student':'Add student',[{h:'Student details',i:'students',c:'#2f8a4a'},
+    {k:'name',l:'Name of student',t:'text',req:1},{k:'cls',l:'Class',t:'select',o:[['','Choose…'],...cl],req:1,half:1},{k:'gen',l:'Gender',t:'select',o:[['','Choose…'],['B','Boy'],['G','Girl'],['T','Other']],req:1,half:1},
+    {k:'sec',l:'Section',t:'text',half:1},{k:'roll',l:'Roll number',t:'text',half:1},{k:'adm',l:'Admission number',t:'text',half:1},{k:'dob',l:'Date of birth',t:'date',half:1},{k:'pen',l:'PEN (optional)',t:'text',half:1},{k:'cwsn',l:'CWSN',t:'select',o:YN,half:1},{k:'cat',l:'Category',t:'text',dl:['General','ST','SC','OBC','RBA','ALC','EWS']},
+    {h:'Parents',i:'establishment',c:'#2e5aa8'},{k:'fa',l:"Father's name",t:'text'},{k:'mo',l:"Mother's name",t:'text'},{k:'mob',l:"Parent's mobile",t:'tel'}],x||{cls:stuF.cls==='all'?'':stuF.cls},async o=>{
+    if(busy)return;if(o.dob&&o.dob>today())return 'The date of birth can\'t be in the future.';
+    if(!o.id)o.id=uid();for(const k in o)if(o[k]==='')delete o[k];busy=true;
+    try{await stuSave(sid,L=>{const i=L.findIndex(y=>y.id===o.id);if(i>=0)L[i]=o;else L.push(o);return L});toast('Saved');back()}catch(e){busy=false;return stuErr(e)}},
+    x?()=>confirmD('Delete this student?',`${esc(x.name)} (${esc(clsN(x.cls))}) will be removed from this school. This can't be undone.`,'Delete',async()=>{$('cy').disabled=true;try{await stuSave(sid,L=>L.filter(y=>y.id!==x.id));toast('Deleted');back()}catch(e){toast(stuErr(e));back()}},()=>stuForm(sid,x,back)):null,back);
+}
+async function stuZone(){
+  if(!isAdmin())return;$('dt').textContent='Students of the zone';$('dbody').innerHTML='<div class="empty">Loading…</div>';openD();
+  try{STU=await FB.stuAll()}catch(x){$('dbody').innerHTML=`<div class="empty">${esc(stuErr(x))}</div>`;return}
+  if(!isAdmin())return;let q='';const all=()=>S.schools.flatMap(s=>(STU[s.id]||[]).map(x=>({s,x})));const A=all();
+  const has=S.schools.filter(s=>(STU[s.id]||[]).length).length;
+  $('dbody').innerHTML=`<div class="stats" style="margin-bottom:12px"><div class="stat hi"><b>${A.length.toLocaleString('en-IN')}</b><span>Students</span></div><div class="stat"><b>${has} / ${S.schools.length}</b><span>Schools with a list</span></div></div>
+   <div class="acts" style="margin-bottom:12px"><button id="szd">Download all</button><button class="pri" id="szb">Bulk add students</button></div>
+   <input class="search" id="szq" type="search" placeholder="Search student, father or school"><div class="list" id="szl"></div>`;
+  const fill=()=>{const k=q.toLowerCase().trim();const H=k.length>1?A.filter(({x})=>stuHit(x,k)).slice(0,60):[];const sc=S.schools.filter(s=>!k||[s.name,s.udise].join(' ').toLowerCase().includes(k)).sort((a,b)=>a.name.localeCompare(b.name));
+    $('szl').innerHTML=H.map(({s,x})=>`<button class="row" data-szi="${esc(x.id)}" data-szs="${esc(s.id)}"><div class="av">${esc(ini(x.name))}</div><div class="m"><b>${esc(x.name)}</b><small>${esc(stuLine(x))}</small><small>${esc(s.name)}</small></div>›</button>`).join('')+sc.map(s=>`<button class="row" data-szs="${esc(s.id)}"><div class="av">${esc(s.cat||'—')}</div><div class="m"><b>${esc(s.name)}</b><small>UDISE ${esc(s.udise||'—')}</small></div><span class="amt">${(STU[s.id]||[]).length}</span></button>`).join('')||'<div class="empty">Nothing matches.</div>';
+    $('szl').querySelectorAll('[data-szs]').forEach(b=>b.onclick=()=>{const sid=b.dataset.szs;stuF={cls:'all',q:''};b.dataset.szi?stuForm(sid,STU[sid].find(x=>x.id===b.dataset.szi),stuZone):openStuds(sid,stuZone)})};
+  $('szq').oninput=e=>{q=e.target.value;fill()};fill();
+  $('szb').onclick=()=>stuBulk('',stuZone);$('szd').onclick=()=>stuDl(A.sort((a,b)=>a.s.name.localeCompare(b.s.name)||stuSort(a.x,b.x)).map(({s,x})=>stuRow(s,x)),'All schools');
+}
+/* bulk add: Excel, CSV or pasted rows; columns are found by their headings */
+const SHD=[['',/aadha?ar|bank|account|ifsc|tongue|admission date|date of admission|sr\.? ?no|^s\.? ?no/],['sname',/school.*name|name.*school/],['udise',/udise|u-dise|school.*code/],['mob',/mobile|phone|contact/],['fa',/father|guardian/],['mo',/mother/],['pen',/\bpen\b|permanent education/],['dob',/birth|\bdob\b|d\.o\.b/],['adm',/admission|\badm\b/],['roll',/roll/],['gen',/gender|\bsex\b/],['cwsn',/cwsn|disab/],['cat',/categ|caste/],['cls',/class|grade|standard/],['sec',/section|\bsec\b/],['name',/name|student|pupil/]];
+const SORD=['udise','name','cls','gen','fa','dob','adm','roll'];
+const udN=v=>String(v||'').replace(/\D/g,'').replace(/^0+/,'');
+function stuCls(v){const l=String(v||'').toLowerCase().trim();if(!l)return '';if(/^-\d|^0$|nur|kg|pre|^pp|balv|angan/.test(l))return 'KG';
+  const d=l.match(/\d+/);if(d)return +d[0]>=1&&+d[0]<=12?String(+d[0]):'';
+  const r=(l.replace(/class|grade|standard|std/g,'').match(/\b[ivx]+/)||[''])[0];const i=['i','ii','iii','iv','v','vi','vii','viii','ix','x','xi','xii'].indexOf(r);return i<0?'':String(i+1)}
+const stuGen=v=>{const l=String(v||'').toLowerCase().trim();return /^(m|b|1$)/.test(l)?'B':/^(f|g|2$)/.test(l)?'G':/^(t|o|3$)/.test(l)?'T':''};
+function stuDob(v){const t=String(v||'').trim();if(!t)return '';if(/^\d{5}(\.\d+)?$/.test(t))return new Date(Date.UTC(1899,11,30)+Math.floor(+t)*864e5).toISOString().slice(0,10);
+  const m=t.match(/^(\d{1,2})[-\/ .]([A-Za-z]{3})[a-z]*[-\/ .,]+(\d{4})/);if(m){const i='janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase());if(i>=0&&i%3===0)return `${m[3]}-${String(i/3+1).padStart(2,'0')}-${m[1].padStart(2,'0')}`}
+  const r=toISO(t.split(/[ T]\d\d:/)[0]);return r&&+r.slice(5,7)<=12&&+r.slice(8)<=31?r:null}
+const stuKey=x=>[x.name,x.fa,x.dob].map(v=>String(v||'').toLowerCase().replace(/\s+/g,' ')).join('|')+(x.fa||x.dob?'':'|'+x.cls+'|'+(x.roll||''));
+function stuParse(rows,sid){
+  let keys=SORD.slice(sid?1:0),at=-1,noUd=false;
+  for(let i=0;i<Math.min(15,rows.length);i++){const used=new Set();const k=rows[i].map(h=>{const t=String(h??'').toLowerCase().replace(/\s+/g,' ').trim();if(!t||t.length>60)return '';const f=(SHD.find(([,r])=>r.test(t))||[''])[0];if(!f||used.has(f))return '';used.add(f);return f});
+    if(used.has('name')&&(used.has('cls')||used.has('gen'))){keys=k;at=i;break}}
+  const out=[],seen={};const by={},bn={};S.schools.forEach(s=>{if(s.udise)by[udN(s.udise)]=s.id;bn[s.name.toLowerCase().trim()]=s.id});
+  rows.slice(at+1).forEach((c,i)=>{const o={};keys.forEach((k,j)=>{const v=String(c[j]??'').replace(/\s+/g,' ').trim();if(k&&v)o[k]=v});if(!Object.keys(o).length)return;
+    const r={n:at+2+i,o,st:'new',note:''};out.push(r);const bad=m=>{r.st='err';r.note=m};
+    const sent=o.udise?by[udN(o.udise)]:o.sname?bn[o.sname.toLowerCase()]:'';r.sid=sid||sent||'';
+    if(sid&&o.udise&&sent!==sid)return bad('Belongs to another school (UDISE '+o.udise+')');
+    if(!r.sid)return bad(/e\+/i.test(o.udise||'')?'UDISE code was shortened by Excel. Use the .xlsx file':o.udise?'No school with UDISE '+o.udise:o.sname?'School not found: '+o.sname:'No UDISE code');
+    delete o.udise;delete o.sname;if(!o.name)return bad('No name');
+    const cv=o.cls,gv=o.gen;o.cls=stuCls(cv);o.gen=stuGen(gv);if(!o.cls)return bad(cv?'Class not understood: '+cv:'No class');if(!o.gen)return bad(gv?'Gender not understood: '+gv:'No gender');
+    if(o.dob){const d=stuDob(o.dob);if(!d||d>today()){r.note='Date of birth not understood: '+o.dob;delete o.dob}else o.dob=d}
+    if(o.cwsn)o.cwsn=/^(y|1$|true)/i.test(o.cwsn)?'Yes':/^(n|0$|2$|false)/i.test(o.cwsn)?'No':o.cwsn;
+    const K=seen[r.sid]=seen[r.sid]||new Set((STU[r.sid]||[]).flatMap(x=>[stuKey(x),x.pen&&'pen'+x.pen]).filter(Boolean));const k=stuKey(o);
+    if(K.has(k)||(o.pen&&K.has('pen'+o.pen))){r.st='dup';r.note='Already in the list';return}K.add(k);if(o.pen)K.add('pen'+o.pen)});
+  return {out,head:at>=0};
+}
+let xlP=null;
+const xlLoad=()=>xlP||(xlP=new Promise((ok,no)=>{if(window.XLSX)return ok();const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';e.integrity='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';e.crossOrigin='anonymous';e.onload=ok;e.onerror=()=>{xlP=null;no()};document.head.append(e)}));
+async function stuFile(f){
+  if(/\.xlsx?$/i.test(f.name)){await xlLoad();const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});let best=[];wb.SheetNames.forEach(n=>{const r=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});if(r.length>best.length)best=r});return best}
+  return (await f.text()).replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim()).map(splitLine);
+}
+function stuBulk(sid,back){
+  if(!(sid?stuOk(sid):isAdmin()))return;let rows=null;
+  $('dt').textContent=sid?'Bulk add students':'Bulk add students of the zone';
+  $('dbody').innerHTML=`<div class="bk"><p class="help">${sid?`All students go to <b>${esc(sname(sid))}</b>.`:'Each student goes to the school with the same <b>UDISE code</b>. Add the schools first.'} Keep the heading row in the file. Needed: ${sid?'':'<b>UDISE code</b>, '}<b>Name, Class, Gender</b>. Also read: father, mother, date of birth, admission no., roll no., section, PEN, mobile, category, CWSN. Aadhaar and bank columns are never saved.</p>
+   <label class="f"><span>Choose Excel or CSV file</span><input type="file" id="sbf" accept=".xlsx,.xls,.csv,.txt"></label><p class="help" id="sbs"></p>
+   <label class="f"><span>Or paste rows copied from Excel</span><textarea id="sbt">${esc(stuText)}</textarea></label><p class="err" id="sbe"></p>
+   <div class="acts"><button id="sbx">Cancel</button><button class="pri" id="sbp">Check the list</button></div></div>`;
+  $('sbf').onchange=async e=>{const f=e.target.files[0];rows=null;$('sbe').textContent='';if(!f)return;$('sbs').textContent='Reading the file…';try{rows=await stuFile(f);if($('sbs'))$('sbs').textContent=`${f.name}: ${rows.length} rows read`}catch(x){if($('sbs')){$('sbs').textContent='';$('sbe').textContent='Could not read this file. Check the internet, or save it as CSV and try again.'}}};
+  $('sbx').onclick=back;
+  $('sbp').onclick=async()=>{stuText=$('sbt').value;const R=rows||stuText.split(/\r?\n/).filter(l=>l.trim()).map(splitLine);if(!R.length){$('sbe').textContent='Choose a file or paste the list first.';return}
+    $('sbp').disabled=true;$('sbp').textContent='Checking…';
+    try{if(sid)await stuLoad(sid);else STU=await FB.stuAll()}catch(x){$('sbe').textContent=stuErr(x);$('sbp').disabled=false;$('sbp').textContent='Check the list';return}
+    stuCheck(stuParse(R,sid),sid,back)};
+  openD();
+}
+function stuCheck({out,head},sid,back){
+  const by={};out.forEach(r=>{if(r.st==='new')(by[r.sid]=by[r.sid]||[]).push(r.o)});const ids=Object.keys(by);const n=k=>out.filter(r=>r.st===k).length;const prob=out.filter(r=>r.st==='err'||r.note&&r.st==='new');
+  $('dt').textContent='Check before adding';
+  $('dbody').innerHTML=`<div class="sum"><span class="tag new">${n('new')} students to add</span>${sid?'':`<span class="tag new">${ids.length} schools</span>`}${n('dup')?`<span class="tag">${n('dup')} already added</span>`:''}${n('err')?`<span class="tag">${n('err')} with a problem, skipped</span>`:''}</div>
+   ${head?'':'<p class="err">No heading row was found, so the columns were read in a fixed order. Check the names below carefully.</p>'}
+   <div class="sec">First students</div><div class="list pv">${out.filter(r=>r.st==='new').slice(0,8).map(r=>`<div class="row"><div class="m"><b>${esc(r.o.name)}</b><small>${esc(stuLine(r.o))}</small>${sid?'':`<small>${esc(sname(r.sid))}</small>`}</div></div>`).join('')||'<div class="empty">Nothing new to add.</div>'}</div>
+   ${sid||!ids.length?'':`<div class="sec">School-wise</div><div class="list pv">${ids.sort((a,b)=>sname(a).localeCompare(sname(b))).map(i=>`<div class="row"><div class="m"><b>${esc(sname(i))}</b></div><span class="amt">${by[i].length}</span></div>`).join('')}</div>`}
+   ${prob.length?`<div class="sec">Rows to look at (${prob.length})</div><div class="list pv">${prob.slice(0,60).map(r=>`<div class="row"><div class="m"><b>Row ${r.n}: ${esc(r.o.name||'(no name)')}</b><small style="color:var(--acc)">${esc(r.note)}${r.st==='new'?' (added without it)':''}</small></div></div>`).join('')}</div>${prob.length>60?`<p class="help">and ${prob.length-60} more</p>`:''}`:''}
+   <p class="help" id="scp"></p><div class="acts"><button id="scb">Back</button><button class="pri" id="scg" ${ids.length?'':'disabled'}>Add ${n('new')} students</button></div>`;
+  $('scb').onclick=()=>stuBulk(sid,back);
+  $('scg').onclick=async()=>{$('scg').disabled=$('scb').disabled=true;let done=0,cnt=0;const fail=[];
+    for(const i of ids){const add=by[i].map(o=>({...o,id:uid()}));if($('scp'))$('scp').textContent=`Saving ${done+1} of ${ids.length} schools. Keep this window open.`;
+      try{await stuSave(i,L=>L.concat(add));cnt+=add.length}catch(e){fail.push([i,stuErr(e)]);if(e&&e.code==='permission-denied')break}done++}
+    if(!fail.length)stuText='';$('dt').textContent=fail.length?'Some students were not added':'Students added';
+    $('dbody').innerHTML=`<p style="margin-top:0"><b>${cnt} students</b> added to ${ids.length-fail.length} school${ids.length-fail.length===1?'':'s'}.</p>${fail.length?`<p class="err">${esc(fail[0][1])}</p><p class="help">Not completed: ${esc(fail.map(f=>sname(f[0])).join(', '))}. You can add the same file again. Students already added will be skipped.</p>`:''}<div class="acts"><button class="pri" id="scd">Done</button></div>`;
+    $('scd').onclick=back;openD()};
+  openD();
+}
 /* ---------- suggestions ---------- */
 let SGR=[],sgSub=false,sgErr='';
 const sgCfg=()=>S.config.find(x=>x.id==='sugseen')||{seen:[],hidden:[]};
@@ -1825,6 +1969,7 @@ function vHome(){
     tile('data-pvt="1"','schools','Private schools','#7048e8',S.schools.filter(isPvt).length),
     tile('data-add="schools"','plus','Add school',C.green),
     tile('data-bulk="schools"','bulk','Bulk add schools',C.green),
+    ...(isAdmin()?[tile('data-studs="1"','students','Students (names)',C.green),tile('data-stubulk="1"','bulk','Bulk add students',C.green)]:[]),
     tile('data-ids="1"','key','Login IDs &amp; PINs',C.plum,nopin?nopin+' new':'')])+
   grp('Establishment',C.blue,[
     tile('data-sfgo="Principal"','crown','Principals',C.blue,cnt('Principal')),
@@ -1883,6 +2028,7 @@ function vMyHome(){
   return hoiCard(s)+todo+sumCard(s.name,`${s.cat?catName(s.cat)+' School':'Sub-section not set'} · UDISE ${s.udise||'—'}`,[[studs(s),'Students'],[staff.filter(x=>TEACH.includes(x.desig)).length,'Teachers'],[num(s.bld?.rooms)||'—','Rooms'],[res&&num(res.appeared)?Math.round(num(res.passed)/num(res.appeared)*100)+'%':'—','Pass rate']])+
   grp('Add school details',C.green,[
     tile(`data-do="stu"`,'students','Add students',C.green),
+    tile('data-studs="1"','userplus','Students (names)',C.green),
     tile(`data-addstaff="${sid}"`,'userplus','Add staff',C.green),
     tile('data-bulk="staff"','bulk','Bulk add staff',C.green),
     tile('data-transfer="1"','swap','Transfer staff',C.green),
@@ -2545,6 +2691,8 @@ document.addEventListener('click',e=>{
 function act(d){
   if(d.offpw&&isOff()){offPw();return}
   if(isOff()&&!d.out)return;
+  if(d.studs){stuF={cls:'all',q:''};mySid()?openStuds(mySid()):stuZone();return}
+  if(d.stubulk){stuBulk('',stuZone);return}
   if(d.zeo){openZeo();return}
   if(d.report){openReports();return}
   if(d.backup){openBackup();return}
