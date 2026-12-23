@@ -236,6 +236,10 @@ form:has(.fs) .f input:focus,form:has(.fs) .f select:focus{border-color:var(--ac
 .po{border:1px solid var(--line);border-radius:14px;padding:12px 12px 2px;margin-bottom:12px}
 .po h5{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px}.po h5 i{width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-style:normal;font-size:14px}
 .po input[type=date]{font-size:14px;padding:0 6px}
+.hs3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}.hs3 b{display:block;font-size:26px;line-height:1.1}.hs3 span{font-size:13px;color:var(--mute)}
+.hsb{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:12px 0 14px}.hsb i{display:block;height:100%}
+.hsc{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}.hsc div{background:var(--bg);border-radius:12px;padding:8px 6px;text-align:center}
+.hsc span{display:block;font-size:13px;color:var(--mute)}.hsc b{display:block;font-size:20px;line-height:1.2}.hsc small{font-size:13px;font-weight:600;display:block}.hsc em{font-style:normal;white-space:nowrap}
 .po .help{font-weight:600;color:var(--ok)}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
@@ -1716,13 +1720,13 @@ async function stuZone(){
   if(!isAdmin())return;let q='';const all=()=>S.schools.flatMap(s=>(STU[s.id]||[]).map(x=>({s,x})));const A=all();
   const has=S.schools.filter(s=>(STU[s.id]||[]).length).length;
   $('dbody').innerHTML=`<div class="stats" style="margin-bottom:12px"><div class="stat hi"><b>${A.length.toLocaleString('en-IN')}</b><span>Students</span></div><div class="stat"><b>${has} / ${S.schools.length}</b><span>Schools with a list</span></div></div>
-   <div class="acts" style="margin-bottom:12px"><button id="szd">Download all</button><button class="pri" id="szb">Bulk add students</button></div>
+   <div class="acts" style="margin-bottom:12px"><button id="szk">Back</button><button id="szd">Download all</button><button class="pri" id="szb">Bulk add students</button></div>
    <input class="search" id="szq" type="search" placeholder="Search student, father or school"><div class="list" id="szl"></div>`;
   const fill=()=>{const k=q.toLowerCase().trim();const H=k.length>1?A.filter(({x})=>stuHit(x,k)).slice(0,60):[];const sc=S.schools.filter(s=>!k||[s.name,s.udise].join(' ').toLowerCase().includes(k)).sort((a,b)=>a.name.localeCompare(b.name));
     $('szl').innerHTML=H.map(({s,x})=>`<button class="row" data-szi="${esc(x.id)}" data-szs="${esc(s.id)}"><div class="av">${esc(ini(x.name))}</div><div class="m"><b>${esc(x.name)}</b><small>${esc(stuLine(x))}</small><small>${esc(s.name)}</small></div>›</button>`).join('')+sc.map(s=>`<button class="row" data-szs="${esc(s.id)}"><div class="av">${esc(s.cat||'—')}</div><div class="m"><b>${esc(s.name)}</b><small>UDISE ${esc(s.udise||'—')}</small></div><span class="amt">${(STU[s.id]||[]).length}</span></button>`).join('')||'<div class="empty">Nothing matches.</div>';
     $('szl').querySelectorAll('[data-szs]').forEach(b=>b.onclick=()=>{const sid=b.dataset.szs;stuF={cls:'all',q:''};b.dataset.szi?stuForm(sid,STU[sid].find(x=>x.id===b.dataset.szi),stuZone):openStuds(sid,stuZone)})};
   $('szq').oninput=e=>{q=e.target.value;fill()};fill();
-  $('szb').onclick=()=>stuBulk('',stuZone);$('szd').onclick=()=>stuDl(A.sort((a,b)=>a.s.name.localeCompare(b.s.name)||stuSort(a.x,b.x)).map(({s,x})=>stuRow(s,x)),'All schools');
+  $('szk').onclick=stuMenuV;$('szb').onclick=()=>stuBulk('',stuZone);$('szd').onclick=()=>stuDl(A.sort((a,b)=>a.s.name.localeCompare(b.s.name)||stuSort(a.x,b.x)).map(({s,x})=>stuRow(s,x)),'All schools');
 }
 /* bulk add: Excel, CSV or pasted rows; columns are found by their headings */
 const SHD=[['',/holder|tongue|admission date|date of admission|sr\.? ?no|^s\.? ?no|govt|private|management|school type/],['aad',/aadha?a?r|\buid\b/],['ifsc',/ifsc/],['acc',/account|a\/c/],['bbr',/branch/],['bank',/bank/],['books',/book/],['uni',/uniform/],['sname',/school.*name|name.*school/],['udise',/udise|u-dise|school.*code/],['mob',/mobile|phone|contact/],['fa',/father|guardian|parent/],['mo',/mother/],['pen',/\bpen\b|permanent education/],['dob',/birth|\bdob\b|d\.o\.b/],['adm',/admission|\badm\b/],['roll',/roll/],['gen',/gender|\bsex\b/],['cwsn',/cwsn|disab/],['eco',/apl|bpl|aay|ration|economic|poverty/],['cat2',/categ.*2|social|caste/],['cat',/categ/],['cls',/class|grade|standard/],['sec',/section|\bsec\b/],['name',/name|student|pupil/]];
@@ -1798,6 +1802,56 @@ function stuCheck({out,head},sid,back){
     $('dbody').innerHTML=`<p style="margin-top:0"><b>${cnt} students</b> added to ${ids.length-fail.length} school${ids.length-fail.length===1?'':'s'}.</p>${fail.length?`<p class="err">${esc(fail[0][1])}</p><p class="help">Not completed: ${esc(fail.map(f=>sname(f[0])).join(', '))}. You can add the same file again. Students already added will be skipped.</p>`:''}<div class="acts"><button class="pri" id="scd">Done</button></div>`;
     $('scd').onclick=back;openD()};
   openD();
+}
+/* ---------- students details menu and counts: the admin sees all schools, a school sees only itself ---------- */
+const sdSch=()=>isAdmin()?S.schools:mySid()?S.schools.filter(s=>s.id===mySid()):[];
+let sdF={sid:'all'};
+const SDM=[['bulk','bulk','Bulk students upload','#2f8a4a'],['cls','schools','All students class-wise','#2e5aa8'],['gen','establishment','Gender-wise','#8a3d6b'],['cwsn','user','Total CWSN students','#1f7a7a'],['cat','clipboard','Total students category-wise','#d27a14'],['aad','key','Students without Aadhaar No.','#c8371e'],['find','search','Search student / school lists','#55606e']];
+const sdAll=()=>sdSch().filter(s=>sdF.sid==='all'||s.id===sdF.sid).flatMap(s=>(STU[s.id]||[]).map(x=>({s,x})));
+async function stuMenu(){
+  if(!sdSch().length)return;$('dt').textContent='Students details';$('dbody').innerHTML='<div class="empty">Loading…</div>';openD();
+  try{if(isAdmin())STU=await FB.stuAll();else await stuLoad(mySid())}catch(x){$('dbody').innerHTML=`<div class="empty">${esc(stuErr(x))}</div>`;return}
+  if(!sdSch().length)return;sdF={sid:'all'};stuMenuV();
+}
+function stuMenuV(){
+  sdF={sid:'all'};const adm=isAdmin(),A=sdAll(),has=sdSch().filter(s=>(STU[s.id]||[]).length).length;
+  const c={cls:A.length,gen:A.filter(o=>o.x.gen==='B').length+' / '+A.filter(o=>o.x.gen==='G').length,cwsn:A.filter(o=>o.x.cwsn==='Yes').length,cat:'',aad:A.filter(o=>!o.x.aad).length};
+  $('dt').textContent=adm?'Students details':'Students details · '+sname(mySid());
+  $('dbody').innerHTML=`<div class="stats" style="margin-bottom:12px"><div class="stat hi"><b>${A.length.toLocaleString('en-IN')}</b><span>Students</span></div>${adm?`<div class="stat"><b>${has} / ${S.schools.length}</b><span>Schools with a list</span></div>`:`<div class="stat"><b>${c.gen}</b><span>Male / Female</span></div>`}</div>
+   <div class="list">${SDM.map(([k,i,l,col],n)=>`<button class="row" data-sdm="${k}"><div class="av" style="background:color-mix(in srgb,${col} 14%,transparent);color:${col}">${svg(i)}</div><div class="m"><b>${n+1}. ${k==='find'&&!adm?'Students list (add, edit, delete)':l}</b></div><span class="amt">${c[k]??''}</span>›</button>`).join('')}</div>
+   <p class="help" style="margin-top:12px">${adm?'These numbers come from the student names added by the schools or by bulk upload. Schools that have only typed their class totals are not counted here.':'These numbers come from the student names in your school\'s list. Only your school and the admin can see them.'}</p>`;
+  $('dbody').querySelectorAll('[data-sdm]').forEach(b=>b.onclick=()=>{const k=b.dataset.sdm;k==='bulk'?stuBulk(mySid()||'',stuMenu):k==='find'?(adm?stuZone():(stuF={cls:'all',q:''},openStuds(mySid(),stuMenu))):stuRep(k)});openD();
+}
+function stuRep(k){
+  if(!sdSch().length)return;const adm=isAdmin();const me=()=>stuRep(k);const all=sdAll();
+  const A=k==='cwsn'?all.filter(o=>o.x.cwsn==='Yes'):k==='aad'?all.filter(o=>!o.x.aad):all;
+  const byCls=['Class',STUC.map(c=>[clsN(c),o=>o.x.cls===c])];
+  const bySch=['School',[...S.schools].sort((a,b)=>a.name.localeCompare(b.name)).map(s=>[s.name,o=>o.s.id===s.id])];
+  const byVal=(t,f,vs)=>[t,[...vs,...[...new Set(A.map(o=>o.x[f]).filter(v=>v&&!vs.includes(v)))].sort()].map(v=>[v,o=>o.x[f]===v]).concat([['Not filled',o=>!o.x[f]]])];
+  const one=!adm||sdF.sid!=='all';
+  const T=(k==='cls'?[byCls]:k==='gen'?(one?[byCls]:[bySch,byCls]):k==='cat'?[byVal('Category','eco',['APL','BPL','AAY']),byVal('Category 2','cat',['ST','RBA','OBC','General'])]:one?[byCls]:[bySch,byCls])
+    .map(([t,g])=>[t,g.map(([l,f])=>[l,A.filter(o=>f(o))]).filter(([,L])=>L.length)]).filter(([,g])=>g.length);
+  const n=(L,g)=>L.filter(o=>o.x.gen===g).length;const ttl=SDM.find(m=>m[0]===k)[2];const row=L=>[n(L,'B'),n(L,'G'),L.length];
+  $('dt').textContent=ttl;
+  $('dbody').innerHTML=`${adm?field({k:'sdsch',l:'School',t:'select',o:[['all','All schools'],...schoolOpts()]},sdF.sid):`<p class="help" style="margin-top:0">${esc(sname(mySid()))}</p>`}
+   <div class="stats" style="margin-bottom:12px"><div class="stat hi"><b>${A.length.toLocaleString('en-IN')}</b><span>${k==='cwsn'?'CWSN students':k==='aad'?'Without Aadhaar No.':'Students'}</span></div><div class="stat"><b>${n(A,'B')} / ${n(A,'G')}</b><span>Male / Female</span></div></div>
+   ${T.map(([t,g],i)=>`<div class="sec">${t}-wise</div><table class="t"><thead><tr><th>${t}</th><th>Male</th><th>Female</th><th>Total</th></tr></thead><tbody>${g.map(([l,L],j)=>`<tr><td><button data-sdl="${i}.${j}" style="background:none;border:0;padding:6px 0;text-align:left;font-weight:600;color:var(--acc)">${esc(l)} ›</button></td>${row(L).map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>Total</td>${row(A).map(v=>`<td>${v}</td>`).join('')}</tr></tfoot></table>`).join('')||`<div class="empty">${k==='aad'&&all.length?'Every student has an Aadhaar number entered.':k==='cwsn'&&all.length?'No CWSN students are marked.':'No student names have been added yet.'}</div>`}
+   ${T.length?'<p class="help" style="margin-top:8px">Tap a name in the first column to see those students.</p>':''}
+   <div class="acts" style="margin-top:12px"><button id="sdb">Back</button><button id="sdt" ${A.length?'':'disabled'}>Download table</button><button class="pri" id="sdd" ${A.length?'':'disabled'}>Download students</button></div>`;
+  if(adm)$('f_sdsch').onchange=e=>{sdF.sid=e.target.value;me()};$('sdb').onclick=stuMenuV;
+  const nm=ttl+(one?' '+sname(mySid()||sdF.sid):'');
+  $('sdd').onclick=()=>stuDl(sdSort(A).map(({s,x})=>stuRow(s,x)),nm);
+  $('sdt').onclick=async()=>{const R=T.flatMap(([t,g])=>[...g.map(([l,L])=>[t,l,...row(L)]),[t,'Total',...row(A)]]);try{await dls.save({filename:'Zone Trehgam - '+nm.replace(/[^A-Za-z0-9 ]/g,'').trim()+' - '+today()+'.csv',data:toCsv(['Group','Name','Male','Female','Total'],R)});toast('Downloaded')}catch(e){toast('Could not download')}};
+  $('dbody').querySelectorAll('[data-sdl]').forEach(b=>b.onclick=()=>{const [i,j]=b.dataset.sdl.split('.').map(Number);const [l]=T[i][1][j];stuNames(ttl+' · '+l,T[i][1][j][1],me)});openD();
+}
+const sdSort=L=>[...L].sort((a,b)=>a.s.name.localeCompare(b.s.name)||stuSort(a.x,b.x));
+function stuNames(t,L,back){
+  L=sdSort(L);let q='';$('dt').textContent=t;
+  $('dbody').innerHTML=`<p class="help" style="margin-top:0">${L.length} student${L.length===1?'':'s'}</p><input class="search" id="snq" type="search" placeholder="Search name, guardian or school"><div class="list" id="snl"></div><p class="help" id="snm" style="margin-top:8px"></p><div class="acts" style="margin-top:12px"><button id="snb">Back</button><button class="pri" id="snd">Download</button></div>`;
+  const fill=()=>{const H=L.filter(({s,x})=>stuHit(x,q)||s.name.toLowerCase().includes(q));$('snl').innerHTML=H.slice(0,200).map(({s,x})=>`<button class="row" data-sni="${esc(x.id)}" data-sns="${esc(s.id)}"><div class="av">${esc(ini(x.name))}</div><div class="m"><b>${esc(x.name)}</b><small>${esc(stuLine(x))}</small><small>${esc(s.name)}</small></div>›</button>`).join('')||'<div class="empty">Nothing matches.</div>';
+    $('snm').textContent=H.length>200?`Showing the first 200 of ${H.length}. Search to see the others.`:'';
+    $('snl').querySelectorAll('[data-sni]').forEach(b=>b.onclick=()=>stuForm(b.dataset.sns,(STU[b.dataset.sns]||[]).find(x=>x.id===b.dataset.sni),back))};
+  $('snq').oninput=e=>{q=e.target.value.toLowerCase().trim();fill()};fill();$('snb').onclick=back;$('snd').onclick=()=>stuDl(L.map(({s,x})=>stuRow(s,x)),t);openD();
 }
 /* ---------- suggestions ---------- */
 let SGR=[],sgSub=false,sgErr='';
@@ -1963,6 +2017,17 @@ function openZeo(){
     await save('config',o);closeD();toast('Saved')};
   openD();
 }
+/* students on the home page: numbers only, from each school's class totals */
+function stuCard(list,t){
+  const f=n=>n.toLocaleString('en-IN');const B=list.reduce((a,s)=>a+num(s.boys),0),G=list.reduce((a,s)=>a+num(s.girls),0),N=B+G;
+  const cs=STUC.map(c=>{let b=0,g=0;list.forEach(s=>{b+=num(s.stu?.[c]?.b);g+=num(s.stu?.[c]?.g)});return [c,b,g]}).filter(([,b,g])=>b+g);
+  const given=list.filter(s=>studs(s)).length;
+  return `<section class="grp hs" style="--c:${C.green}"><h3>${t}</h3><div class="card" style="margin:0">
+   <div class="hs3"><div><b>${f(N)}</b><span>Total students</span></div><div><b style="color:#2e6fd0">${f(B)}</b><span>Male</span></div><div><b style="color:#d6457f">${f(G)}</b><span>Female</span></div></div>
+   ${N?`<div class="hsb" role="img" aria-label="Male ${Math.round(B/N*100)}%, female ${Math.round(G/N*100)}%"><i style="width:${B/N*100}%;background:#2e6fd0"></i><i style="width:${G/N*100}%;background:#d6457f"></i></div>
+   <div class="hsc">${cs.map(([c,b,g])=>`<div><span>${clsN(c)}</span><b>${f(b+g)}</b><small><em style="color:#2e6fd0">M ${f(b)}</em> <em style="color:#d6457f">F ${f(g)}</em></small></div>`).join('')}</div>`:'<p class="help" style="margin:12px 0 0">No student numbers have been added yet.</p>'}
+   ${list.length>1?`<p class="help" style="margin:12px 0 0">From ${given} of ${list.length} schools.</p>`:''}</div></section>`;
+}
 function vHome(){
   if(isOff())return vOff();
   if(mySid())return vMyHome();
@@ -1978,12 +2043,14 @@ function vHome(){
     tile('data-login="admin"','lock','Admin login',C.plum),
     tile('data-login="school"','key','School login (UDISE)',C.plum),
     tile('data-login="griev"','chat','Grievance officer login',C.plum)]):'')+
+  stuCard(S.schools,'Students of Zone Trehgam')+
   grp('Main sections',C.red,[
     tile('data-go="accounts"','accounts','Accounts',C.teal),
     tile('data-go="mdm"','mdm','MDM Section',C.saff),
     tile('data-go="schools"','schools','Govt Schools',C.red,S.schools.filter(s=>!isPvt(s)).length),
     tile('data-pvt="1"','schools','Private Schools','#7048e8',S.schools.filter(isPvt).length),
     tile('data-go="establishment"','establishment','Establish&shy;ment',C.blue,S.staff.length),
+    ...(isAdmin()?[tile('data-stumenu="1"','students','Students details',C.green)]:[]),
     tile('data-search="1"','search','Search school / official','#0b7285'),grievTile(),pendTile(),infoTile(),ecTile(),inspTile(),ctTile(),meetTile(),jkTile(),onlineTile(),dlTile(),suggTile()])+
   grp('Schools',C.red,[
     ...CATS.map(([c,n],i)=>tile(`data-cat="${c}"`,['one','two','three','four'][i],n,C.red,S.schools.filter(s=>s.cat===c&&!isPvt(s)).length)),
@@ -1991,7 +2058,6 @@ function vHome(){
     tile('data-pvt="1"','schools','Private schools','#7048e8',S.schools.filter(isPvt).length),
     tile('data-add="schools"','plus','Add school',C.green),
     tile('data-bulk="schools"','bulk','Bulk add schools',C.green),
-    ...(isAdmin()?[tile('data-studs="1"','students','Students (names)',C.green),tile('data-stubulk="1"','bulk','Bulk add students',C.green)]:[]),
     tile('data-ids="1"','key','Login IDs &amp; PINs',C.plum,nopin?nopin+' new':'')])+
   grp('Establishment',C.blue,[
     tile('data-sfgo="Principal"','crown','Principals',C.blue,cnt('Principal')),
@@ -2050,6 +2116,7 @@ function vMyHome(){
   return hoiCard(s)+todo+sumCard(s.name,`${s.cat?catName(s.cat)+' School':'Sub-section not set'} · UDISE ${s.udise||'—'}`,[[studs(s),'Students'],[staff.filter(x=>TEACH.includes(x.desig)).length,'Teachers'],[num(s.bld?.rooms)||'—','Rooms'],[res&&num(res.appeared)?Math.round(num(res.passed)/num(res.appeared)*100)+'%':'—','Pass rate']])+
   grp('Add school details',C.green,[
     tile(`data-do="stu"`,'students','Add students',C.green),
+    tile('data-stumenu="1"','clipboard','Students details',C.green),
     tile('data-studs="1"','userplus','Students (names)',C.green),
     tile(`data-addstaff="${sid}"`,'userplus','Add staff',C.green),
     tile('data-bulk="staff"','bulk','Bulk add staff',C.green),
@@ -2059,6 +2126,7 @@ function vMyHome(){
     tile(`data-do="res"`,'results','Add result',C.green),
     tile(`data-do="ph"`,'photos','Add photos',C.green),
     tile(`data-do="prof"`,'pen','Edit profile',C.green)])+
+  stuCard([s],'Students of my school')+
   grp('View my school',C.red,[
     T('profile','schools','Profile',C.red),
     T('students','students','Students',C.red,studs(s)||''),
@@ -2714,7 +2782,7 @@ function act(d){
   if(d.offpw&&isOff()){offPw();return}
   if(isOff()&&!d.out)return;
   if(d.studs){stuF={cls:'all',q:''};mySid()?openStuds(mySid()):stuZone();return}
-  if(d.stubulk){stuBulk('',stuZone);return}
+  if(d.stumenu){stuMenu();return}
   if(d.zeo){openZeo();return}
   if(d.report){openReports();return}
   if(d.backup){openBackup();return}
