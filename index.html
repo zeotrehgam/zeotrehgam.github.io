@@ -1643,7 +1643,10 @@ function schoolCardH(s){
 let STU={},stuF={cls:'all',q:''},stuText='';
 const STUC=['KG','1','2','3','4','5','6','7','8','9','10','11','12'];
 const clsN=c=>c==='KG'?'KG':'Class '+c;
-const GEN={B:'Boy',G:'Girl',T:'Other'};
+const GEN={B:'Male',G:'Female',T:'Other'};
+const aad4=v=>{const t=String(v||'').trim();if(/^X{4} X{4} \d{4}$/.test(t))return t;const d=t.replace(/\D/g,'');return !t?'':d.length===12?'XXXX XXXX '+d.slice(-4):null}; // the full Aadhaar number is never stored
+const accOk=v=>/^\d{9,18}$/.test(v),ifscOk=v=>/^[A-Z]{4}0[A-Z0-9]{6}$/.test(v);
+const xt=v=>v?'="'+v+'"':''; // keeps leading zeros when the list is opened in Excel
 const stuErr=x=>x&&x.code==='permission-denied'?'Firebase is not allowing this yet. The Firestore rules need updating.':x&&x.code==='too-big'?'This school has too many students for one list.':'Could not reach the database. Check the internet and try again.';
 const stuOk=sid=>isAdmin()||(!!sid&&sid===mySid());
 async function stuLoad(sid){if(!(window.FB&&FB.ok&&FB.user))throw {};return STU[sid]=await FB.stuGet(sid)}
@@ -1653,10 +1656,10 @@ async function stuSave(sid,fn){
   await patchSchool(sid,{stu,boys:B,girls:G,stuDate:today()});return L;
 }
 const stuSort=(a,b)=>STUC.indexOf(a.cls)-STUC.indexOf(b.cls)||String(a.sec||'').localeCompare(String(b.sec||''))||num(a.roll)-num(b.roll)||a.name.localeCompare(b.name);
-const stuLine=x=>[clsN(x.cls)+(x.sec?' '+x.sec:''),x.roll&&'Roll '+x.roll,GEN[x.gen],x.fa&&'F: '+x.fa].filter(Boolean).join(' · ');
+const stuLine=x=>[clsN(x.cls)+(x.sec?' '+x.sec:''),x.roll&&'Roll '+x.roll,GEN[x.gen],x.fa&&'Guardian: '+x.fa].filter(Boolean).join(' · ');
 const stuHit=(x,q)=>!q||[x.name,x.fa,x.mo,x.adm,x.roll,x.pen,x.mob].join(' ').toLowerCase().includes(q);
-const stuCols=['School','UDISE','Name','Class','Section','Roll no.','Gender','Father','Mother','Date of birth','Admission no.','PEN','Mobile','Category','CWSN'];
-const stuRow=(s,x)=>[s?.name,s?.udise,x.name,clsN(x.cls),x.sec,x.roll,GEN[x.gen],x.fa,x.mo,fdate(x.dob),x.adm,x.pen,x.mob,x.cat,x.cwsn];
+const stuCols=['UDISE Code','Name of School','School (Govt/Private)','Name of student','Name of Guardian','Class','Section','Roll No','Category (APL/BPL/AAY)','CWSN','Gender','Category 2','Aadhaar No (last 4 digits)','Account No','Bank Name','Bank Branch','Bank IFSC Code','Books received','Uniform Received','Date of birth','Admission No','Mother name','Mobile','PEN'];
+const stuRow=(s,x)=>[xt(s?.udise),s?.name,mgName(s),x.name,x.fa,clsN(x.cls),x.sec,x.roll,x.eco,x.cwsn,GEN[x.gen],x.cat,x.aad,xt(x.acc),x.bank,x.bbr,x.ifsc,x.books,x.uni,fdate(x.dob),x.adm,x.mo,x.mob,x.pen];
 async function stuDl(rows,nm){if(!rows.length){toast('No students to download');return}try{await dls.save({filename:'Zone Trehgam - '+nm.replace(/[^A-Za-z0-9 ]/g,'').trim()+' - Students - '+today()+'.csv',data:toCsv(stuCols,rows)});toast('Downloaded')}catch(e){toast('Could not download')}}
 async function openStuds(sid,back){
   if(!stuOk(sid))return;const s=school(sid);if(!s)return;
@@ -1668,7 +1671,7 @@ function stuList(sid,back){
   const s=school(sid),L=STU[sid]||[];const me=()=>stuList(sid,back);const cs=STUC.filter(c=>L.some(x=>x.cls===c));if(stuF.cls!=='all'&&!cs.includes(stuF.cls))stuF.cls='all';
   const n=g=>L.filter(x=>x.gen===g).length;
   $('dt').textContent='Students · '+s.name;
-  $('dbody').innerHTML=`<div class="stats" style="margin-bottom:12px"><div class="stat hi"><b>${L.length}</b><span>Students</span></div><div class="stat"><b>${n('B')} / ${n('G')}</b><span>Boys / Girls</span></div></div>
+  $('dbody').innerHTML=`<div class="stats" style="margin-bottom:12px"><div class="stat hi"><b>${L.length}</b><span>Students</span></div><div class="stat"><b>${n('B')} / ${n('G')}</b><span>Male / Female</span></div><div class="stat"><b>${L.filter(x=>x.books==='Yes').length}</b><span>Books received</span></div><div class="stat"><b>${L.filter(x=>x.uni==='Yes').length}</b><span>Uniform received</span></div></div>
    <div class="acts" style="margin-bottom:12px"><button id="stbk">Bulk add</button><button class="pri" id="stn">+ Add student</button></div>
    <div class="chips">${[['all','All',L.length],...cs.map(c=>[c,clsN(c),L.filter(x=>x.cls===c).length])].map(([k,l,c])=>`<button class="chip" data-stc="${k}" aria-pressed="${stuF.cls===k}">${l}<i>${c}</i></button>`).join('')}</div>
    <input class="search" id="stq" type="search" placeholder="Search name, father, admission no." value="${esc(stuF.q)}"><div class="list" id="stl"></div><p class="help" id="stm" style="margin-top:8px"></p>
@@ -1685,14 +1688,27 @@ function stuList(sid,back){
 }
 function stuForm(sid,x,back){
   const s=school(sid);const cl=(CLS[s.cat]||STUC).map(c=>[c,clsN(c)]);let busy=false;
-  formD(x?'Edit student':'Add student',[{h:'Student details',i:'students',c:'#2f8a4a'},
-    {k:'name',l:'Name of student',t:'text',req:1},{k:'cls',l:'Class',t:'select',o:[['','Choose…'],...cl],req:1,half:1},{k:'gen',l:'Gender',t:'select',o:[['','Choose…'],['B','Boy'],['G','Girl'],['T','Other']],req:1,half:1},
-    {k:'sec',l:'Section',t:'text',half:1},{k:'roll',l:'Roll number',t:'text',half:1},{k:'adm',l:'Admission number',t:'text',half:1},{k:'dob',l:'Date of birth',t:'date',half:1},{k:'pen',l:'PEN (optional)',t:'text',half:1},{k:'cwsn',l:'CWSN',t:'select',o:YN,half:1},{k:'cat',l:'Category',t:'text',dl:['General','ST','SC','OBC','RBA','ALC','EWS']},
-    {h:'Parents',i:'establishment',c:'#2e5aa8'},{k:'fa',l:"Father's name",t:'text'},{k:'mo',l:"Mother's name",t:'text'},{k:'mob',l:"Parent's mobile",t:'tel'}],x||{cls:stuF.cls==='all'?'':stuF.cls},async o=>{
+  formD(x?'Edit student':'Add student',[{h:'School',i:'schools',c:'#c8371e'},{box:'stsch'},
+    {h:'Student details',i:'students',c:'#2f8a4a'},
+    {k:'name',l:'Name of student',t:'text',req:1},{k:'fa',l:'Name of guardian',t:'text',req:1},
+    {k:'cls',l:'Class',t:'select',o:[['','Choose…'],...cl],req:1,half:1},{k:'sec',l:'Section',t:'text',half:1},
+    {k:'roll',l:'Roll No.',t:'text',half:1},{k:'gen',l:'Gender',t:'select',o:[['','Choose…'],['B','Male'],['G','Female'],['T','Other']],req:1,half:1},
+    {k:'eco',l:'Category',t:'select',o:[['','—'],['APL','APL'],['BPL','BPL'],['AAY','AAY']],half:1},{k:'cat',l:'Category 2',t:'select',o:[['','—'],['ST','ST'],['RBA','RBA'],['OBC','OBC'],['General','General']],half:1},
+    {k:'cwsn',l:'CWSN',t:'select',o:YN},
+    {h:'Books and uniform',i:'book',c:'#d27a14'},{k:'books',l:'Books received',t:'select',o:YN,half:1},{k:'uni',l:'Uniform received',t:'select',o:YN,half:1},
+    {h:'Aadhaar and bank (optional)',i:'lock',c:'#2e5aa8'},
+    {k:'aad',l:'Aadhaar No. (only the last 4 digits are saved)',t:'text'},{k:'acc',l:'Account No.',t:'text'},{k:'bank',l:'Bank name',t:'text',dl:['J&K Bank','State Bank of India','Ellaquai Dehati Bank','J&K Grameen Bank','Punjab National Bank','HDFC Bank','India Post Payments Bank']},{k:'bbr',l:'Bank branch',t:'text',half:1},{k:'ifsc',l:'Bank IFSC code',t:'text',half:1},
+    {h:'Other details (optional)',i:'pen',c:'#55606e'},
+    {k:'dob',l:'Date of birth',t:'date',half:1},{k:'adm',l:'Admission number',t:'text',half:1},{k:'mo',l:"Mother's name",t:'text'},{k:'mob',l:"Parent's mobile",t:'tel',half:1},{k:'pen',l:'PEN',t:'text',half:1}],x||{cls:stuF.cls==='all'?'':stuF.cls},async o=>{
     if(busy)return;if(o.dob&&o.dob>today())return 'The date of birth can\'t be in the future.';
+    o.aad=aad4(o.aad);if(o.aad===null){o.aad='';return 'The Aadhaar number must have 12 digits.'}
+    o.acc=o.acc.replace(/[\s-]/g,'');if(o.acc&&!accOk(o.acc))return 'The account number must have 9 to 18 digits.';
+    o.ifsc=o.ifsc.replace(/\s/g,'').toUpperCase();if(o.ifsc&&!ifscOk(o.ifsc))return 'The IFSC code is not correct. It has 11 characters, and the 5th is a zero, like JAKA0ABCDEF.';
     if(!o.id)o.id=uid();for(const k in o)if(o[k]==='')delete o[k];busy=true;
     try{await stuSave(sid,L=>{const i=L.findIndex(y=>y.id===o.id);if(i>=0)L[i]=o;else L.push(o);return L});toast('Saved');back()}catch(e){busy=false;return stuErr(e)}},
     x?()=>confirmD('Delete this student?',`${esc(x.name)} (${esc(clsN(x.cls))}) will be removed from this school. This can't be undone.`,'Delete',async()=>{$('cy').disabled=true;try{await stuSave(sid,L=>L.filter(y=>y.id!==x.id));toast('Deleted');back()}catch(e){toast(stuErr(e));back()}},()=>stuForm(sid,x,back)):null,back);
+  $('stsch').innerHTML=`<div style="padding-bottom:12px">${kvH([['UDISE code',s.udise],['Name of school',s.name],['School',mgName(s)]])}</div>`;
+  ['cwsn','books','uni'].forEach(pills);$('f_aad').inputMode=$('f_acc').inputMode='numeric';$('f_aad').autocomplete=$('f_acc').autocomplete='off';$('f_ifsc').autocapitalize='characters';
 }
 async function stuZone(){
   if(!isAdmin())return;$('dt').textContent='Students of the zone';$('dbody').innerHTML='<div class="empty">Loading…</div>';openD();
@@ -1709,7 +1725,7 @@ async function stuZone(){
   $('szb').onclick=()=>stuBulk('',stuZone);$('szd').onclick=()=>stuDl(A.sort((a,b)=>a.s.name.localeCompare(b.s.name)||stuSort(a.x,b.x)).map(({s,x})=>stuRow(s,x)),'All schools');
 }
 /* bulk add: Excel, CSV or pasted rows; columns are found by their headings */
-const SHD=[['',/aadha?ar|bank|account|ifsc|tongue|admission date|date of admission|sr\.? ?no|^s\.? ?no/],['sname',/school.*name|name.*school/],['udise',/udise|u-dise|school.*code/],['mob',/mobile|phone|contact/],['fa',/father|guardian/],['mo',/mother/],['pen',/\bpen\b|permanent education/],['dob',/birth|\bdob\b|d\.o\.b/],['adm',/admission|\badm\b/],['roll',/roll/],['gen',/gender|\bsex\b/],['cwsn',/cwsn|disab/],['cat',/categ|caste/],['cls',/class|grade|standard/],['sec',/section|\bsec\b/],['name',/name|student|pupil/]];
+const SHD=[['',/holder|tongue|admission date|date of admission|sr\.? ?no|^s\.? ?no|govt|private|management|school type/],['aad',/aadha?a?r|\buid\b/],['ifsc',/ifsc/],['acc',/account|a\/c/],['bbr',/branch/],['bank',/bank/],['books',/book/],['uni',/uniform/],['sname',/school.*name|name.*school/],['udise',/udise|u-dise|school.*code/],['mob',/mobile|phone|contact/],['fa',/father|guardian|parent/],['mo',/mother/],['pen',/\bpen\b|permanent education/],['dob',/birth|\bdob\b|d\.o\.b/],['adm',/admission|\badm\b/],['roll',/roll/],['gen',/gender|\bsex\b/],['cwsn',/cwsn|disab/],['eco',/apl|bpl|aay|ration|economic|poverty/],['cat2',/categ.*2|social|caste/],['cat',/categ/],['cls',/class|grade|standard/],['sec',/section|\bsec\b/],['name',/name|student|pupil/]];
 const SORD=['udise','name','cls','gen','fa','dob','adm','roll'];
 const udN=v=>String(v||'').replace(/\D/g,'').replace(/^0+/,'');
 function stuCls(v){const l=String(v||'').toLowerCase().trim();if(!l)return '';if(/^-\d|^0$|nur|kg|pre|^pp|balv|angan/.test(l))return 'KG';
@@ -1725,7 +1741,7 @@ function stuParse(rows,sid){
   for(let i=0;i<Math.min(15,rows.length);i++){const used=new Set();const k=rows[i].map(h=>{const t=String(h??'').toLowerCase().replace(/\s+/g,' ').trim();if(!t||t.length>60)return '';const f=(SHD.find(([,r])=>r.test(t))||[''])[0];if(!f||used.has(f))return '';used.add(f);return f});
     if(used.has('name')&&(used.has('cls')||used.has('gen'))){keys=k;at=i;break}}
   const out=[],seen={};const by={},bn={};S.schools.forEach(s=>{if(s.udise)by[udN(s.udise)]=s.id;bn[s.name.toLowerCase().trim()]=s.id});
-  rows.slice(at+1).forEach((c,i)=>{const o={};keys.forEach((k,j)=>{const v=String(c[j]??'').replace(/\s+/g,' ').trim();if(k&&v)o[k]=v});if(!Object.keys(o).length)return;
+  rows.slice(at+1).forEach((c,i)=>{const o={};keys.forEach((k,j)=>{const v=String(c[j]??'').replace(/\s+/g,' ').trim().replace(/^="(.*)"$/,'$1');if(k&&v){o[k]=v;if(k==='acc'&&typeof c[j]==='number'&&c[j]>999999999999999)o.acc='x'}});if(!Object.keys(o).length)return;
     const r={n:at+2+i,o,st:'new',note:''};out.push(r);const bad=m=>{r.st='err';r.note=m};
     const sent=o.udise?by[udN(o.udise)]:o.sname?bn[o.sname.toLowerCase()]:'';r.sid=sid||sent||'';
     if(sid&&o.udise&&sent!==sid)return bad('Belongs to another school (UDISE '+o.udise+')');
@@ -1733,6 +1749,12 @@ function stuParse(rows,sid){
     delete o.udise;delete o.sname;if(!o.name)return bad('No name');
     const cv=o.cls,gv=o.gen;o.cls=stuCls(cv);o.gen=stuGen(gv);if(!o.cls)return bad(cv?'Class not understood: '+cv:'No class');if(!o.gen)return bad(gv?'Gender not understood: '+gv:'No gender');
     if(o.dob){const d=stuDob(o.dob);if(!d||d>today()){r.note='Date of birth not understood: '+o.dob;delete o.dob}else o.dob=d}
+    const nt=m=>{r.note=r.note?r.note+'; '+m:m};
+    {const v=[o.eco,o.cat2,o.cat].filter(Boolean);delete o.eco;delete o.cat;delete o.cat2;v.forEach(t=>{const m=t.toUpperCase().match(/\b(APL|BPL|AAY)\b/);if(m)o.eco=m[1];else{const u=t.toUpperCase();o.cat=/^(GEN|GM|OM|OPEN)/.test(u)?'General':u.length<=5?u:t}})}
+    if(o.aad){const a=aad4(o.aad);if(a)o.aad=a;else{delete o.aad;nt('Aadhaar number does not have 12 digits')}}
+    if(o.acc){const a=o.acc.replace(/[\s-]/g,'');if(accOk(a)){o.acc=a;if(/^JAKA/i.test(o.ifsc||'')&&a.length!==16)nt('Check the account number: '+a.length+' digits');else 0}else{delete o.acc;nt('Account number not saved. Format that column as Text in Excel')}}
+    if(o.ifsc){const f=o.ifsc.replace(/\s/g,'').toUpperCase();if(ifscOk(f))o.ifsc=f;else{delete o.ifsc;nt('IFSC code not correct')}}
+    for(const k of ['books','uni'])if(o[k]){const y=/^(y|1$|true|rec)/i.test(o[k])?'Yes':/^(n|0$|2$|false)/i.test(o[k])?'No':'';if(y)o[k]=y;else delete o[k]}
     if(o.cwsn)o.cwsn=/^(y|1$|true)/i.test(o.cwsn)?'Yes':/^(n|0$|2$|false)/i.test(o.cwsn)?'No':o.cwsn;
     const K=seen[r.sid]=seen[r.sid]||new Set((STU[r.sid]||[]).flatMap(x=>[stuKey(x),x.pen&&'pen'+x.pen]).filter(Boolean));const k=stuKey(o);
     if(K.has(k)||(o.pen&&K.has('pen'+o.pen))){r.st='dup';r.note='Already in the list';return}K.add(k);if(o.pen)K.add('pen'+o.pen)});
@@ -1747,7 +1769,7 @@ async function stuFile(f){
 function stuBulk(sid,back){
   if(!(sid?stuOk(sid):isAdmin()))return;let rows=null;
   $('dt').textContent=sid?'Bulk add students':'Bulk add students of the zone';
-  $('dbody').innerHTML=`<div class="bk"><p class="help">${sid?`All students go to <b>${esc(sname(sid))}</b>.`:'Each student goes to the school with the same <b>UDISE code</b>. Add the schools first.'} Keep the heading row in the file. Needed: ${sid?'':'<b>UDISE code</b>, '}<b>Name, Class, Gender</b>. Also read: father, mother, date of birth, admission no., roll no., section, PEN, mobile, category, CWSN. Aadhaar and bank columns are never saved.</p>
+  $('dbody').innerHTML=`<div class="bk"><p class="help">${sid?`All students go to <b>${esc(sname(sid))}</b>.`:'Each student goes to the school with the same <b>UDISE code</b>. Add the schools first.'} Keep the heading row in the file. Needed: ${sid?'':'<b>UDISE code</b>, '}<b>Name, Class, Gender</b>. Also read: guardian, section, roll no., category (APL/BPL/AAY), category 2, CWSN, Aadhaar, account no., bank name, branch, IFSC, books, uniform, date of birth, admission no., mother, mobile, PEN. Only the last 4 digits of Aadhaar are saved.</p>
    <label class="f"><span>Choose Excel or CSV file</span><input type="file" id="sbf" accept=".xlsx,.xls,.csv,.txt"></label><p class="help" id="sbs"></p>
    <label class="f"><span>Or paste rows copied from Excel</span><textarea id="sbt">${esc(stuText)}</textarea></label><p class="err" id="sbe"></p>
    <div class="acts"><button id="sbx">Cancel</button><button class="pri" id="sbp">Check the list</button></div></div>`;
@@ -1766,7 +1788,7 @@ function stuCheck({out,head},sid,back){
    ${head?'':'<p class="err">No heading row was found, so the columns were read in a fixed order. Check the names below carefully.</p>'}
    <div class="sec">First students</div><div class="list pv">${out.filter(r=>r.st==='new').slice(0,8).map(r=>`<div class="row"><div class="m"><b>${esc(r.o.name)}</b><small>${esc(stuLine(r.o))}</small>${sid?'':`<small>${esc(sname(r.sid))}</small>`}</div></div>`).join('')||'<div class="empty">Nothing new to add.</div>'}</div>
    ${sid||!ids.length?'':`<div class="sec">School-wise</div><div class="list pv">${ids.sort((a,b)=>sname(a).localeCompare(sname(b))).map(i=>`<div class="row"><div class="m"><b>${esc(sname(i))}</b></div><span class="amt">${by[i].length}</span></div>`).join('')}</div>`}
-   ${prob.length?`<div class="sec">Rows to look at (${prob.length})</div><div class="list pv">${prob.slice(0,60).map(r=>`<div class="row"><div class="m"><b>Row ${r.n}: ${esc(r.o.name||'(no name)')}</b><small style="color:var(--acc)">${esc(r.note)}${r.st==='new'?' (added without it)':''}</small></div></div>`).join('')}</div>${prob.length>60?`<p class="help">and ${prob.length-60} more</p>`:''}`:''}
+   ${prob.length?`<div class="sec">Rows to look at (${prob.length})</div><div class="list pv">${prob.slice(0,60).map(r=>`<div class="row"><div class="m"><b>Row ${r.n}: ${esc(r.o.name||'(no name)')}</b><small style="color:var(--acc)">${esc(r.note)}${r.st==='new'?' (student will still be added)':''}</small></div></div>`).join('')}</div>${prob.length>60?`<p class="help">and ${prob.length-60} more</p>`:''}`:''}
    <p class="help" id="scp"></p><div class="acts"><button id="scb">Back</button><button class="pri" id="scg" ${ids.length?'':'disabled'}>Add ${n('new')} students</button></div>`;
   $('scb').onclick=()=>stuBulk(sid,back);
   $('scg').onclick=async()=>{$('scg').disabled=$('scb').disabled=true;let done=0,cnt=0;const fail=[];
