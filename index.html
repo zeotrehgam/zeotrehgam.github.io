@@ -236,10 +236,14 @@ form:has(.fs) .f input:focus,form:has(.fs) .f select:focus{border-color:var(--ac
 .po{border:1px solid var(--line);border-radius:14px;padding:12px 12px 2px;margin-bottom:12px}
 .po h5{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px}.po h5 i{width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-style:normal;font-size:14px}
 .po input[type=date]{font-size:14px;padding:0 6px}
-.hs3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}.hs3 b{display:block;font-size:26px;line-height:1.1}.hs3 span{font-size:13px;color:var(--mute)}
-.hsb{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:12px 0 14px}.hsb i{display:block;height:100%}
-.hsc{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}.hsc div{background:var(--bg);border-radius:12px;padding:8px 6px;text-align:center}
-.hsc span{display:block;font-size:13px;color:var(--mute)}.hsc b{display:block;font-size:20px;line-height:1.2}.hsc small{font-size:13px;font-weight:600;display:block}.hsc em{font-style:normal;white-space:nowrap}
+.sz{width:100%;display:flex;align-items:center;gap:10px;margin:0 0 16px;padding:8px 10px;min-height:56px;border:0;border-radius:16px;background:linear-gradient(100deg,#0a7a5c,#1257a8);box-shadow:0 5px 14px #0d5f8a40;color:#fff;text-align:left}
+.sz i{width:38px;height:38px;flex:none;border-radius:12px;background:#fff;color:#0a7a5c;display:grid;place-items:center}.sz i svg{width:24px;height:24px}
+.sz div{flex:1}.sz strong{display:block;font-size:17px;line-height:1.2}.sz span{display:block;font-size:13px;letter-spacing:-.01em;line-height:1.3}
+.sz u{flex:none;text-decoration:none;font-size:13px;font-weight:700;background:#ffd84d;color:#1d2b1f;border-radius:999px;padding:6px 11px}
+.szm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.szm button{border:0;border-radius:14px;background:var(--c);color:#fff;padding:9px;min-height:58px;text-align:left;display:flex;align-items:center;gap:9px}
+.szm i{width:36px;height:36px;flex:none;border-radius:11px;background:#fff;color:var(--c);display:grid;place-items:center}.szm i svg{width:22px;height:22px}
+.szm b{flex:1;font-size:14px;line-height:1.2}.szm strong{font-size:17px;white-space:nowrap}
 .po .help{font-weight:600;color:var(--ok)}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
@@ -1809,19 +1813,20 @@ let sdF={sid:'all'};
 const SDM=[['bulk','bulk','Bulk students upload','#2f8a4a'],['cls','schools','All students class-wise','#2e5aa8'],['gen','establishment','Gender-wise','#8a3d6b'],['cwsn','user','Total CWSN students','#1f7a7a'],['cat','clipboard','Total students category-wise','#d27a14'],['aad','key','Students without Aadhaar No.','#c8371e'],['find','search','Search student / school lists','#55606e']];
 const sdAll=()=>sdSch().filter(s=>sdF.sid==='all'||s.id===sdF.sid).flatMap(s=>(STU[s.id]||[]).map(x=>({s,x})));
 async function stuMenu(){
-  if(!sdSch().length)return;$('dt').textContent='Students details';$('dbody').innerHTML='<div class="empty">Loading…</div>';openD();
+  if(!sdSch().length)return;$('dt').textContent='Student Zone';$('dbody').innerHTML='<div class="empty">Loading…</div>';openD();
   try{if(isAdmin())STU=await FB.stuAll();else await stuLoad(mySid())}catch(x){$('dbody').innerHTML=`<div class="empty">${esc(stuErr(x))}</div>`;return}
   if(!sdSch().length)return;sdF={sid:'all'};stuMenuV();
 }
 function stuMenuV(){
   sdF={sid:'all'};const adm=isAdmin(),A=sdAll(),has=sdSch().filter(s=>(STU[s.id]||[]).length).length;
   const c={cls:A.length,gen:A.filter(o=>o.x.gen==='B').length+' / '+A.filter(o=>o.x.gen==='G').length,cwsn:A.filter(o=>o.x.cwsn==='Yes').length,cat:'',aad:A.filter(o=>!o.x.aad).length};
-  $('dt').textContent=adm?'Students details':'Students details · '+sname(mySid());
-  $('dbody').innerHTML=`<div class="stats" style="margin-bottom:12px"><div class="stat hi"><b>${A.length.toLocaleString('en-IN')}</b><span>Students</span></div>${adm?`<div class="stat"><b>${has} / ${S.schools.length}</b><span>Schools with a list</span></div>`:`<div class="stat"><b>${c.gen}</b><span>Male / Female</span></div>`}</div>
-   <div class="list">${SDM.map(([k,i,l,col],n)=>`<button class="row" data-sdm="${k}"><div class="av" style="background:color-mix(in srgb,${col} 14%,transparent);color:${col}">${svg(i)}</div><div class="m"><b>${n+1}. ${k==='find'&&!adm?'Students list (add, edit, delete)':l}</b></div><span class="amt">${c[k]??''}</span>›</button>`).join('')}</div>
+  $('dt').textContent='Student Zone'+(adm?'':' · '+sname(mySid()));
+  $('dbody').innerHTML=`<p style="margin:0 0 12px;font-size:15px"><b style="font-size:20px">${A.length.toLocaleString('en-IN')}</b> students in the ${adm?`lists · ${has} of ${S.schools.length} schools`:'list'}</p>
+   <div class="szm">${SDM.map(([k,i,l])=>`<button data-sdm="${k}" style="--c:${SZC[k][1]}"><i>${svg(i)}</i><b>${SZC[k][0]}</b>${k==='gen'||c[k]===undefined||c[k]===''?'':`<strong>${c[k]}</strong>`}</button>`).join('')}<button data-sz="${adm?'sum':'add'}" style="--c:${SZC[adm?'sum':'add'][1]}"><i>${svg(adm?'book':'userplus')}</i><b>${SZC[adm?'sum':'add'][0]}</b></button></div>
    <p class="help" style="margin-top:12px">${adm?'These numbers come from the student names added by the schools or by bulk upload. Schools that have only typed their class totals are not counted here.':'These numbers come from the student names in your school\'s list. Only your school and the admin can see them.'}</p>`;
-  $('dbody').querySelectorAll('[data-sdm]').forEach(b=>b.onclick=()=>{const k=b.dataset.sdm;k==='bulk'?stuBulk(mySid()||'',stuMenu):k==='find'?(adm?stuZone():(stuF={cls:'all',q:''},openStuds(mySid(),stuMenu))):stuRep(k)});openD();
+  $('dbody').querySelectorAll('[data-sdm]').forEach(b=>b.onclick=()=>{const k=b.dataset.sdm;sdOpen(k)});openD();
 }
+const sdOpen=k=>k==='bulk'?stuBulk(mySid()||'',stuMenu):k==='find'?(isAdmin()?stuZone():(stuF={cls:'all',q:''},openStuds(mySid(),stuMenu))):stuRep(k);
 function stuRep(k){
   if(!sdSch().length)return;const adm=isAdmin();const me=()=>stuRep(k);const all=sdAll();
   const A=k==='cwsn'?all.filter(o=>o.x.cwsn==='Yes'):k==='aad'?all.filter(o=>!o.x.aad):all;
@@ -2018,15 +2023,25 @@ function openZeo(){
   openD();
 }
 /* students on the home page: numbers only, from each school's class totals */
-function stuCard(list,t){
-  const f=n=>n.toLocaleString('en-IN');const B=list.reduce((a,s)=>a+num(s.boys),0),G=list.reduce((a,s)=>a+num(s.girls),0),N=B+G;
+const sumN=(L,k)=>L.reduce((a,s)=>a+num(s[k]),0),fN=n=>n.toLocaleString('en-IN');
+const SZC={bulk:['Bulk upload','#1b8a4b'],cls:['Class-wise','#1f5fbf'],gen:['Gender-wise','#c2387a'],cwsn:['CWSN students','#0b7f86'],cat:['Category-wise','#c96a08'],aad:['Without Aadhaar','#c8371e'],find:['Students list','#6741c9'],add:['Add student','#1b8a4b'],sum:['Class totals','#55606e']};
+function stuCard(list){
+  const B=sumN(list,'boys'),G=sumN(list,'girls'),inn=isAdmin()||mySid();
+  return `<button class="sz hs" ${inn?'data-stumenu':'data-stusum'}="1"><i>${svg('students')}</i><div><strong>Student Zone</strong><span>${fN(B+G)} students · M ${fN(B)} · F ${fN(G)}</span></div><u>Open ›</u></button>`;
+}
+async function szGo(k){
+  if(k==='sum')return openStuSum();if(!sdSch().length)return;
+  const me=mySid();$('dt').textContent='Student Zone';$('dbody').innerHTML='<div class="empty">Loading…</div>';openD();
+  try{if(me)await stuLoad(me);else STU=await FB.stuAll()}catch(x){$('dbody').innerHTML=`<div class="empty">${esc(stuErr(x))}</div>`;return}
+  if(!sdSch().length)return;sdF={sid:'all'};stuF={cls:'all',q:''};
+  k==='add'?stuForm(me,null,()=>stuList(me,stuMenu)):sdOpen(k);
+}
+function openStuSum(){
+  const me=mySid(),list=me?S.schools.filter(s=>s.id===me):S.schools;const B=sumN(list,'boys'),G=sumN(list,'girls');
   const cs=STUC.map(c=>{let b=0,g=0;list.forEach(s=>{b+=num(s.stu?.[c]?.b);g+=num(s.stu?.[c]?.g)});return [c,b,g]}).filter(([,b,g])=>b+g);
-  const given=list.filter(s=>studs(s)).length;
-  return `<section class="grp hs" style="--c:${C.green}"><h3>${t}</h3><div class="card" style="margin:0">
-   <div class="hs3"><div><b>${f(N)}</b><span>Total students</span></div><div><b style="color:#2e6fd0">${f(B)}</b><span>Male</span></div><div><b style="color:#d6457f">${f(G)}</b><span>Female</span></div></div>
-   ${N?`<div class="hsb" role="img" aria-label="Male ${Math.round(B/N*100)}%, female ${Math.round(G/N*100)}%"><i style="width:${B/N*100}%;background:#2e6fd0"></i><i style="width:${G/N*100}%;background:#d6457f"></i></div>
-   <div class="hsc">${cs.map(([c,b,g])=>`<div><span>${clsN(c)}</span><b>${f(b+g)}</b><small><em style="color:#2e6fd0">M ${f(b)}</em> <em style="color:#d6457f">F ${f(g)}</em></small></div>`).join('')}</div>`:'<p class="help" style="margin:12px 0 0">No student numbers have been added yet.</p>'}
-   ${list.length>1?`<p class="help" style="margin:12px 0 0">From ${given} of ${list.length} schools.</p>`:''}</div></section>`;
+  $('dt').textContent=me?'Students · '+sname(me):'Students of Zone Trehgam';
+  $('dbody').innerHTML=(cs.length?`<table class="t"><thead><tr><th>Class</th><th>Male</th><th>Female</th><th>Total</th></tr></thead><tbody>${cs.map(([c,b,g])=>`<tr><td>${clsN(c)}</td><td>${fN(b)}</td><td>${fN(g)}</td><td>${fN(b+g)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${fN(B)}</td><td>${fN(G)}</td><td>${fN(B+G)}</td></tr></tfoot></table>`:'<div class="empty">No student numbers have been added yet.</div>')+(me?'':`<p class="help" style="margin-top:12px">From ${list.filter(s=>studs(s)).length} of ${list.length} schools.</p>`);
+  openD();
 }
 function vHome(){
   if(isOff())return vOff();
@@ -2043,14 +2058,13 @@ function vHome(){
     tile('data-login="admin"','lock','Admin login',C.plum),
     tile('data-login="school"','key','School login (UDISE)',C.plum),
     tile('data-login="griev"','chat','Grievance officer login',C.plum)]):'')+
-  stuCard(S.schools,'Students of Zone Trehgam')+
+  stuCard(S.schools)+
   grp('Main sections',C.red,[
     tile('data-go="accounts"','accounts','Accounts',C.teal),
     tile('data-go="mdm"','mdm','MDM Section',C.saff),
     tile('data-go="schools"','schools','Govt Schools',C.red,S.schools.filter(s=>!isPvt(s)).length),
     tile('data-pvt="1"','schools','Private Schools','#7048e8',S.schools.filter(isPvt).length),
     tile('data-go="establishment"','establishment','Establish&shy;ment',C.blue,S.staff.length),
-    ...(isAdmin()?[tile('data-stumenu="1"','students','Students details',C.green)]:[]),
     tile('data-search="1"','search','Search school / official','#0b7285'),grievTile(),pendTile(),infoTile(),ecTile(),inspTile(),ctTile(),meetTile(),jkTile(),onlineTile(),dlTile(),suggTile()])+
   grp('Schools',C.red,[
     ...CATS.map(([c,n],i)=>tile(`data-cat="${c}"`,['one','two','three','four'][i],n,C.red,S.schools.filter(s=>s.cat===c&&!isPvt(s)).length)),
@@ -2114,10 +2128,9 @@ function vMyHome(){
   const sid=esc(s.id);const T=(sub,ic,l,c,b)=>tile(`data-sch="${sid}" data-sub="${sub}"`,ic,l,c,b);
   const todo=s.pending||!s.cat?`<button class="banner" data-do="prof" style="background:var(--acc)">${svg('pen').replace('<svg','<svg width="28" height="28"')}<div class="m"><b>Complete your school profile</b><small>Add your school's name, sub-section, location and contact details</small></div>›</button>`:'';
   return hoiCard(s)+todo+sumCard(s.name,`${s.cat?catName(s.cat)+' School':'Sub-section not set'} · UDISE ${s.udise||'—'}`,[[studs(s),'Students'],[staff.filter(x=>TEACH.includes(x.desig)).length,'Teachers'],[num(s.bld?.rooms)||'—','Rooms'],[res&&num(res.appeared)?Math.round(num(res.passed)/num(res.appeared)*100)+'%':'—','Pass rate']])+
+  stuCard([s])+
   grp('Add school details',C.green,[
     tile(`data-do="stu"`,'students','Add students',C.green),
-    tile('data-stumenu="1"','clipboard','Students details',C.green),
-    tile('data-studs="1"','userplus','Students (names)',C.green),
     tile(`data-addstaff="${sid}"`,'userplus','Add staff',C.green),
     tile('data-bulk="staff"','bulk','Bulk add staff',C.green),
     tile('data-transfer="1"','swap','Transfer staff',C.green),
@@ -2126,7 +2139,6 @@ function vMyHome(){
     tile(`data-do="res"`,'results','Add result',C.green),
     tile(`data-do="ph"`,'photos','Add photos',C.green),
     tile(`data-do="prof"`,'pen','Edit profile',C.green)])+
-  stuCard([s],'Students of my school')+
   grp('View my school',C.red,[
     T('profile','schools','Profile',C.red),
     T('students','students','Students',C.red,studs(s)||''),
@@ -2773,6 +2785,7 @@ document.addEventListener('click',e=>{
   if(d.griev){openGriev();return}
   if(d.sal){openSal();return}
   if(d.online){openOnline();return}
+  if(d.stusum){openStuSum();return}
   if(d.dl){openDownloads();return}
   if(d.go==='establishment'&&!sess){openOffice();return}
   if(!sess){if(b.closest('#view')&&Object.keys(d).length){pending=d;openLogin(null,'Please log in to continue.')}return}
@@ -2783,6 +2796,7 @@ function act(d){
   if(isOff()&&!d.out)return;
   if(d.studs){stuF={cls:'all',q:''};mySid()?openStuds(mySid()):stuZone();return}
   if(d.stumenu){stuMenu();return}
+  if(d.sz){szGo(d.sz);return}
   if(d.zeo){openZeo();return}
   if(d.report){openReports();return}
   if(d.backup){openBackup();return}
