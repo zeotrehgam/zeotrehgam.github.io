@@ -1113,28 +1113,29 @@ function pdFill(){
   box.querySelectorAll('[data-pdu]').forEach(b=>b.onclick=()=>pendUpd(b.dataset.pdu));
 }
 function pendForm(){
-  const sid=mySid();if(!sid)return;const staff=S.staff.filter(x=>x.school===sid);
+  const sid=mySid();if(!sid)return;const staff=S.staff.filter(x=>x.school===sid&&x.status!=='Retired').sort((a,b)=>a.name.localeCompare(b.name));
   $('dt').textContent='Submit pendency';
+  if(!staff.length){$('dbody').innerHTML='<div class="empty">No teachers or staff have been added to this school yet. Add them first, then submit.</div><div class="acts"><button id="pdx">Back</button></div>';$('pdx').onclick=pendSchool;openD();return}
   $('dbody').innerHTML=`<form id="pdf">
    ${field({k:'pdcat',l:'Pendency related to',t:'select',o:[['',''],...PCAT.map(c=>[c,c])],req:1})}
-   ${field({k:'pdname',l:'Name of teacher / official',t:'text',req:1,dl:staff.map(x=>x.name).sort()})}
-   <div class="two">${field({k:'pddesig',l:'Designation (optional)',t:'text',dl:DESIG})}${field({k:'pdmob',l:'Mobile number',t:'tel',req:1})}</div>
+   ${field({k:'pdname',l:'Name of teacher / official',t:'select',o:[['','Choose name…'],...staff.map(x=>[x.id,x.name+(x.desig?' · '+x.desig:'')])],req:1})}
+   <div class="two">${field({k:'pddesig',l:'Designation (optional)',t:'text',dl:DESIG})}${field({k:'pdmob',l:'Mobile number',t:'tel',req:1})}</div><p class="help" id="pdhint" hidden>No mobile number is saved for this person. Please type it.</p>
    ${field({k:'pdplace',l:'Place of posting',t:'text',req:1},sname(sid))}
    ${field({k:'pdsince',l:'Pending since (optional)',t:'date'})}
    ${field({k:'pddet',l:'Details of the pending work',t:'textarea',req:1})}
    <p class="err" id="pderr"></p>
    <div class="acts"><button type="button" id="pdx">Cancel</button><button class="pri" id="pds">Submit</button></div></form>`;
   const m=$('f_pdmob');m.inputMode='numeric';m.placeholder='10-digit mobile number';$('f_pddet').maxLength=1500;$('f_pddet').style.height='110px';
-  $('f_pdname').onchange=()=>{const x=staff.find(s=>s.name===$('f_pdname').value);if(x){if(x.phone&&!$('f_pdmob').value)$('f_pdmob').value=x.phone;if(x.desig&&!$('f_pddesig').value)$('f_pddesig').value=x.desig}};
+  $('f_pdname').onchange=()=>{const x=staff.find(s=>s.id===$('f_pdname').value);$('f_pdmob').value=x?.phone||'';$('f_pddesig').value=x?.desig||'';$('pdhint').hidden=!x||!!x.phone};
   $('pdx').onclick=pendSchool;
   $('pdf').onsubmit=async e=>{e.preventDefault();const v=k=>$('f_'+k).value.trim();const err=$('pderr');
     const mob=v('pdmob').replace(/[\s-]/g,'').replace(/^(\+?91|0)(?=\d{10}$)/,'');
     if(!v('pdcat')){err.textContent='Choose what the pendency is related to.';return}
-    if(v('pdname').length<3){err.textContent='Write the full name.';return}
+    const who=staff.find(x=>x.id===v('pdname'));if(!who){err.textContent='Choose the name.';return}
     if(!/^[6-9]\d{9}$/.test(mob)){err.textContent='Enter a correct 10-digit mobile number.';return}
     if(v('pddet').length<5){err.textContent='Write a few words about the pending work.';return}
     if(v('pdsince')&&v('pdsince')>today()){err.textContent='"Pending since" can\u2019t be a future date.';return}
-    const o={id:uid(),school:sid,cat:v('pdcat'),name:v('pdname'),desig:v('pddesig'),mobile:mob,place:v('pdplace'),since:v('pdsince'),details:v('pddet'),at:new Date().toISOString(),by:FB.user.email,status:'Pending'};
+    const o={id:uid(),school:sid,cat:v('pdcat'),name:who.name,desig:v('pddesig'),mobile:mob,place:v('pdplace'),since:v('pdsince'),details:v('pddet'),at:new Date().toISOString(),by:FB.user.email,status:'Pending'};
     $('pds').disabled=true;$('pds').textContent='Submitting…';
     try{await FB.addPend(o);toast('Pendency submitted to Zonal Office');pendTotals();pendSchool()}
     catch(x){$('pds').disabled=false;$('pds').textContent='Submit';err.textContent='Could not submit. Check the internet and try again.'}};
