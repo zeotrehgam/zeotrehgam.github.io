@@ -1705,15 +1705,15 @@ function stuForm(sid,x,back){
     {h:'Student details',i:'students',c:'#2f8a4a'},
     {k:'name',l:'Name of student',t:'text',req:1},{k:'fa',l:'Name of guardian',t:'text',req:1},
     {k:'cls',l:'Class',t:'select',o:[['','Choose…'],...cl],req:1,half:1},{k:'sec',l:'Section',t:'text',half:1},
-    {k:'roll',l:'Roll No.',t:'text',half:1},{k:'gen',l:'Gender',t:'select',o:[['','Choose…'],['B','Male'],['G','Female'],['T','Other']],req:1,half:1},
-    {k:'eco',l:'Category',t:'select',o:[['','—'],['APL','APL'],['BPL','BPL'],['AAY','AAY']],half:1},{k:'cat',l:'Category 2',t:'select',o:[['','—'],['ST','ST'],['RBA','RBA'],['OBC','OBC'],['General','General']],half:1},
-    {k:'cwsn',l:'CWSN',t:'select',o:YN},
+    {k:'roll',l:'Roll No.',t:'text',half:1},{k:'eco',l:'Category',t:'select',o:[['','Choose…'],['APL','APL'],['BPL','BPL'],['AAY','AAY']],half:1},
+    {k:'cwsn',l:'CWSN',t:'select',o:YN},{k:'gen',l:'Gender *',t:'select',o:[['',''],['B','Male'],['G','Female']]},
+    {k:'cat',l:'Category 2',t:'select',o:[['','Choose…'],['ST','ST'],['RBA','RBA'],['OBC','OBC'],['General','General']]},
+    {h:'Aadhaar and bank details',i:'lock',c:'#2e5aa8'},
+    {k:'aad',l:'Aadhaar No. (optional, only last 4 digits are saved)',t:'text'},{k:'acc',l:'Account No. (optional)',t:'text'},{k:'bank',l:'Bank name',t:'text',dl:['J&K Bank','State Bank of India','Ellaquai Dehati Bank','J&K Grameen Bank','Punjab National Bank','HDFC Bank','India Post Payments Bank']},{k:'bbr',l:'Bank branch',t:'text',half:1},{k:'ifsc',l:'Bank IFSC code',t:'text',half:1},
     {h:'Books and uniform',i:'book',c:'#d27a14'},{k:'books',l:'Books received',t:'select',o:YN,half:1},{k:'uni',l:'Uniform received',t:'select',o:YN,half:1},
-    {h:'Aadhaar and bank (optional)',i:'lock',c:'#2e5aa8'},
-    {k:'aad',l:'Aadhaar No. (only the last 4 digits are saved)',t:'text'},{k:'acc',l:'Account No.',t:'text'},{k:'bank',l:'Bank name',t:'text',dl:['J&K Bank','State Bank of India','Ellaquai Dehati Bank','J&K Grameen Bank','Punjab National Bank','HDFC Bank','India Post Payments Bank']},{k:'bbr',l:'Bank branch',t:'text',half:1},{k:'ifsc',l:'Bank IFSC code',t:'text',half:1},
     {h:'Other details (optional)',i:'pen',c:'#55606e'},
     {k:'dob',l:'Date of birth',t:'date',half:1},{k:'adm',l:'Admission number',t:'text',half:1},{k:'mo',l:"Mother's name",t:'text'},{k:'mob',l:"Parent's mobile",t:'tel',half:1},{k:'pen',l:'PEN',t:'text',half:1}],x||{cls:stuF.cls==='all'?'':stuF.cls},async o=>{
-    if(busy)return;if(o.dob&&o.dob>today())return 'The date of birth can\'t be in the future.';
+    if(busy)return;if(!o.gen)return 'Choose the gender.';if(o.dob&&o.dob>today())return 'The date of birth can\'t be in the future.';
     o.aad=aad4(o.aad);if(o.aad===null){o.aad='';return 'The Aadhaar number must have 12 digits.'}
     o.acc=o.acc.replace(/[\s-]/g,'');if(o.acc&&!accOk(o.acc))return 'The account number must have 9 to 18 digits.';
     o.ifsc=o.ifsc.replace(/\s/g,'').toUpperCase();if(o.ifsc&&!ifscOk(o.ifsc))return 'The IFSC code is not correct. It has 11 characters, and the 5th is a zero, like JAKA0ABCDEF.';
@@ -1721,7 +1721,7 @@ function stuForm(sid,x,back){
     try{await stuSave(sid,L=>{const i=L.findIndex(y=>y.id===o.id);if(i>=0)L[i]=o;else L.push(o);return L});toast('Saved');back()}catch(e){busy=false;return stuErr(e)}},
     x?()=>confirmD('Delete this student?',`${esc(x.name)} (${esc(clsN(x.cls))}) will be removed from this school. This can't be undone.`,'Delete',async()=>{$('cy').disabled=true;try{await stuSave(sid,L=>L.filter(y=>y.id!==x.id));toast('Deleted');back()}catch(e){toast(stuErr(e));back()}},()=>stuForm(sid,x,back)):null,back);
   $('stsch').innerHTML=`<div style="padding-bottom:12px">${kvH([['UDISE code',s.udise],['Name of school',s.name],['School',mgName(s)]])}</div>`;
-  ['cwsn','books','uni'].forEach(pills);$('f_aad').inputMode=$('f_acc').inputMode='numeric';$('f_aad').autocomplete=$('f_acc').autocomplete='off';$('f_ifsc').autocapitalize='characters';
+  ['cwsn','gen','books','uni'].forEach(pills);$('f_aad').inputMode=$('f_acc').inputMode='numeric';$('f_aad').autocomplete=$('f_acc').autocomplete='off';$('f_ifsc').autocapitalize='characters';
 }
 async function stuZone(){
   if(!isAdmin())return;$('dt').textContent='Students of the zone';$('dbody').innerHTML='<div class="empty">Loading…</div>';openD();
@@ -1754,7 +1754,7 @@ function stuParse(rows,sid){
   for(let i=0;i<Math.min(15,rows.length);i++){const used=new Set();const k=rows[i].map(h=>{const t=String(h??'').toLowerCase().replace(/\s+/g,' ').trim();if(!t||t.length>60)return '';const f=(SHD.find(([,r])=>r.test(t))||[''])[0];if(!f||used.has(f))return '';used.add(f);return f});
     if(used.has('name')&&(used.has('cls')||used.has('gen'))){keys=k;at=i;break}}
   const out=[],seen={};const by={},bn={};S.schools.forEach(s=>{if(s.udise)by[udN(s.udise)]=s.id;bn[s.name.toLowerCase().trim()]=s.id});
-  rows.slice(at+1).forEach((c,i)=>{const o={};keys.forEach((k,j)=>{const v=String(c[j]??'').replace(/\s+/g,' ').trim().replace(/^="(.*)"$/,'$1');if(k&&v){o[k]=v;if(k==='acc'&&typeof c[j]==='number'&&c[j]>999999999999999)o.acc='x'}});if(!Object.keys(o).length)return;
+  rows.slice(at+1).forEach((c,i)=>{const o={};keys.forEach((k,j)=>{const v=String(c[j]??'').replace(/\s+/g,' ').trim().replace(/^="(.*)"$/,'$1');if(k&&v){o[k]=v;if(k==='acc'&&typeof c[j]==='number'&&c[j]>999999999999999)o.acc='x'}});if(!Object.keys(o).some(k=>k!=='udise'&&k!=='sname'))return;
     const r={n:at+2+i,o,st:'new',note:''};out.push(r);const bad=m=>{r.st='err';r.note=m};
     const sent=o.udise?by[udN(o.udise)]:o.sname?bn[o.sname.toLowerCase()]:'';r.sid=sid||sent||'';
     if(sid&&o.udise&&sent!==sid)return bad('Belongs to another school (UDISE '+o.udise+')');
@@ -1779,15 +1779,25 @@ async function stuFile(f){
   if(/\.xlsx?$/i.test(f.name)){await xlLoad();const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});let best=[];wb.SheetNames.forEach(n=>{const r=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});if(r.length>best.length)best=r});return best}
   return (await f.text()).replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim()).map(splitLine);
 }
+const STPL=['UDISE Code','Name of School','School (Govt/Private)','Name of student','Name of Guardian','Class','Section','Roll No','Category (APL/BPL/AAY)','CWSN (Yes/No)','Gender (Male/Female)','Category 2 (ST/RBA/OBC/General)','Aadhaar No. (Optional)','Account No. (Optional)','Bank Name','Bank Branch','Bank IFSC Code','Books received (Yes/No)','Uniform Received (Yes/No)'];
+async function stuTpl(sid){
+  try{await xlLoad();const s=sid&&school(sid);const ws=XLSX.utils.aoa_to_sheet([STPL]);
+    for(let i=1;i<=(sid?500:3000);i++)STPL.forEach((_,c)=>{const v=s&&c<3?[s.udise,s.name,isPvt(s)?'Private':'Govt'][c]:'';ws[XLSX.utils.encode_cell({r:i,c})]={t:'s',v:String(v||''),z:'@'}});
+    ws['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:sid?500:3000,c:STPL.length-1}});ws['!cols']=STPL.map(h=>({wch:Math.max(12,h.length)}));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Students');
+    const b=new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx',compression:true})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    await dls.save({filename:'Students format'+(s?' - '+s.name.replace(/[^A-Za-z0-9 ]/g,''):'')+'.xlsx',data:b});toast('Downloaded')}catch(e){toast('Could not download. Check the internet.')}
+}
 function stuBulk(sid,back){
   if(!(sid?stuOk(sid):isAdmin()))return;let rows=null;
   $('dt').textContent=sid?'Bulk add students':'Bulk add students of the zone';
   $('dbody').innerHTML=`<div class="bk"><p class="help">${sid?`All students go to <b>${esc(sname(sid))}</b>.`:'Each student goes to the school with the same <b>UDISE code</b>. Add the schools first.'} Keep the heading row in the file. Needed: ${sid?'':'<b>UDISE code</b>, '}<b>Name, Class, Gender</b>. Also read: guardian, section, roll no., category (APL/BPL/AAY), category 2, CWSN, Aadhaar, account no., bank name, branch, IFSC, books, uniform, date of birth, admission no., mother, mobile, PEN. Only the last 4 digits of Aadhaar are saved.</p>
-   <label class="f"><span>Choose Excel or CSV file</span><input type="file" id="sbf" accept=".xlsx,.xls,.csv,.txt"></label><p class="help" id="sbs"></p>
+   <div class="acts" style="margin:0 0 14px"><button id="sbd">Download Excel format</button></div>
+   <label class="f"><span>Choose the filled Excel or CSV file</span><input type="file" id="sbf" accept=".xlsx,.xls,.csv,.txt"></label><p class="help" id="sbs"></p>
    <label class="f"><span>Or paste rows copied from Excel</span><textarea id="sbt">${esc(stuText)}</textarea></label><p class="err" id="sbe"></p>
    <div class="acts"><button id="sbx">Cancel</button><button class="pri" id="sbp">Check the list</button></div></div>`;
-  $('sbf').onchange=async e=>{const f=e.target.files[0];rows=null;$('sbe').textContent='';if(!f)return;$('sbs').textContent='Reading the file…';try{rows=await stuFile(f);if($('sbs'))$('sbs').textContent=`${f.name}: ${rows.length} rows read`}catch(x){if($('sbs')){$('sbs').textContent='';$('sbe').textContent='Could not read this file. Check the internet, or save it as CSV and try again.'}}};
-  $('sbx').onclick=back;
+  $('sbf').onchange=async e=>{const f=e.target.files[0];rows=null;$('sbe').textContent='';if(!f)return;$('sbs').textContent='Reading the file…';try{rows=await stuFile(f);if($('sbs'))$('sbs').textContent=`${f.name} is ready. Tap “Check the list”.`}catch(x){if($('sbs')){$('sbs').textContent='';$('sbe').textContent='Could not read this file. Check the internet, or save it as CSV and try again.'}}};
+  $('sbx').onclick=back;$('sbd').onclick=()=>stuTpl(sid);
   $('sbp').onclick=async()=>{stuText=$('sbt').value;const R=rows||stuText.split(/\r?\n/).filter(l=>l.trim()).map(splitLine);if(!R.length){$('sbe').textContent='Choose a file or paste the list first.';return}
     $('sbp').disabled=true;$('sbp').textContent='Checking…';
     try{if(sid)await stuLoad(sid);else STU=await FB.stuAll()}catch(x){$('sbe').textContent=stuErr(x);$('sbp').disabled=false;$('sbp').textContent='Check the list';return}
@@ -2131,8 +2141,9 @@ function vMyHome(){
   return hoiCard(s)+todo+sumCard(s.name,`${s.cat?catName(s.cat)+' School':'Sub-section not set'} · UDISE ${s.udise||'—'}`,[[studs(s),'Students'],[staff.filter(x=>TEACH.includes(x.desig)).length,'Teachers'],[num(s.bld?.rooms)||'—','Rooms'],[res&&num(res.appeared)?Math.round(num(res.passed)/num(res.appeared)*100)+'%':'—','Pass rate']])+
   stuCard([s])+
   grp('Add school details',C.green,[
-    tile(`data-do="stu"`,'students','Add students',C.green),
-    tile(`data-addstaff="${sid}"`,'userplus','Add staff',C.green),
+    tile('data-sz="add"','userplus','Add student',C.green),
+    tile('data-sz="bulk"','bulk','Bulk upload students',C.green),
+    tile(`data-addstaff="${sid}"`,'establishment','Add staff',C.green),
     tile('data-bulk="staff"','bulk','Bulk add staff',C.green),
     tile('data-transfer="1"','swap','Transfer staff',C.green),
     tile(`data-do="bld"`,'building','Building details',C.green),
