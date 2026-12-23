@@ -606,9 +606,10 @@ staff:(item)=>{const n=!item?.id;return [
  {k:'pdist',l:'District',t:'select',o:DISTS.map(z=>[z,z]),d:'Kupwara',half:1},
  {k:'wfrom',l:'Working here from (date)',t:'date',req:n},
  {box:'stayout'},
- {h:'Last three postings',i:'swap',c:'#8a3d6b'},
- {k:'third',l:'3rd zone served',t:'select',o:YN,half:1},
- {k:'fifth',l:'5th zone served',t:'select',o:YN,half:1},
+ {h:'5th Zone service',i:'attend',c:'#b5651d'},
+ {k:'fifth',l:'5th Zone Served',t:'select',o:YN},
+ {k:'fifthsch',l:'Name of school served in 5th Zone *',t:'text',dl:S.schools.map(s=>s.name).sort()},
+ {h:'Details of last three postings',i:'swap',c:'#8a3d6b'},
  {box:'postbox'}]}
 };
 const ZONES=['Tangdar','Chamkote','Kupwara','Vilgam','Khumiriyal','Sogam','Handwara','Mawar','Rajwar','Drugmulla','Kralpora','Trehgam','Langate'];
@@ -643,11 +644,12 @@ function stay(a,b){
 }
 const parentName=x=>x.post!=='Deployment'?'':x.parent==='other'?x.parentx||'':x.parent?sname(x.parent):'';
 const stayNow=x=>x.status==='Retired'?'':stay(x.wfrom);
-const svcKv=x=>[['3rd zone served',x.third],['Joined as',x.djdesig],['Date of promotion',fdate(x.dop)],['Subject in PG',x.pgsub],['5th zone served',x.fifth],['Working on',x.post],['Parent school',parentName(x)],['Parent zone',x.pzone],['District',x.pdist],['Working here from',fdate(x.wfrom)],['Stay period',stayNow(x)]];
+const svcKv=x=>[['Joined as',x.djdesig],['Date of promotion',fdate(x.dop)],['Subject in PG',x.pgsub],['5th Zone Served',x.fifth],['5th Zone school',x.fifthsch],['Working on',x.post],['Parent school',parentName(x)],['Parent zone',x.pzone],['District',x.pdist],['Working here from',fdate(x.wfrom)],['Stay period',stayNow(x)]];
 const postLine=p=>[p.school,p.zone&&'Zone '+p.zone,p.desig,[fdate(p.from),fdate(p.to)].filter(Boolean).join(' to '),p.to&&stay(p.from,p.to)].filter(Boolean).join(' · ');
 const postsH=x=>(x.posts||[]).length?`<div class="box"><h4>Last postings</h4>${x.posts.map(p=>`<p class="help" style="margin:6px 0">${esc(postLine(p))}</p>`).join('')}</div>`:'';
 function staffFix(o){
   if(!o.id&&!o.post)return 'Choose “Own post” or “Deployment”.';
+  if(o.fifth==='Yes'){if(!o.fifthsch)return 'Write the name of the school served in 5th Zone.'}else o.fifthsch='';
   if(o.post==='Deployment'){
     if(!o.parent)return 'Choose the parent school.';
     if(o.parent==='other'){if(!o.parentx)return 'Write the name of the parent school.'}else o.parentx='';
@@ -670,7 +672,7 @@ function pills(k){
 function staffMore(item){
   if(!$('f_post'))return;
   stPost=(item?.posts||[]).map(p=>({...p}));while(stPost.length<3)stPost.push({school:'',zone:'',desig:'',from:'',to:''});
-  ['post','third','fifth'].forEach(pills);
+  ['post','fifth'].forEach(pills);const f5=()=>{$('f_fifthsch').closest('.f').hidden=$('f_fifth').value!=='Yes'};$('f_fifth').onchange=f5;f5();
   const row=k=>$('f_'+k).closest('.two')||$('f_'+k).closest('.f');
   const sync=()=>{const d=$('f_post').value==='Deployment';row('parent').hidden=!d;row('parentx').hidden=!d||$('f_parent').value!=='other';row('pzone').hidden=!d;
     const w=$('f_wfrom').value,s=stay(w);const n=u=>(s.match(new RegExp('(\\d+) '+u))||[0,0])[1];
@@ -2238,8 +2240,8 @@ const REP={
     BLD.filter(f=>f.t==='select'&&(f.o===YN||f.k==='wall')).forEach(f=>{let y=0,no=0,p=0,nf=0;sc.forEach(s=>{const v=(s.bld||{})[f.k];if(v==='Yes'||v==='Complete')y++;else if(v==='No'||v==='None')no++;else if(v==='Partial')p++;else nf++});out.push([n,f.l,y,no,f.k==='wall'?p:'',nf])});
     [['dilap','Schools with dilapidated buildings'],['unsafe','Schools with unsafe buildings']].forEach(([k,l])=>{let y=0,nf=0;sc.forEach(s=>{const v=(s.bld||{})[k];if(v===undefined||v==='')nf++;else if(num(v)>0)y++});out.push([n,l,y,sc.length-y-nf,'',nf])});
     const cnd={};sc.forEach(s=>{const v=(s.bld||{}).cond||'';cnd[v]=(cnd[v]||0)+1});['Good','Needs minor repair','Needs major repair','Unsafe'].forEach(k=>out.push([n,'Condition: '+k,cnd[k]||0,'','','']))});return out}},
- staff:{t:'Teachers & staff',g:[[4,'School (place of posting)'],[1,'Designation'],[6,'Sub-section'],[13,'Status']],f:['mg','cat','school','desig','status'],cols:['Name','Designation','Subject','Section (ZEO office)','Place of posting','School UDISE','Sub-section','Employee ID','Phone','Qualification','Date of birth','Date of joining','Retirement (60 yrs)','Status','Designation at joining','Date of promotion','Subject in PG','3rd zone served','5th zone served','Working on','Parent school','Parent zone','Parent district','Working here from','Stay period','Last postings'],
-  rows:o=>S.staff.filter(x=>{const sc=school(x.school);const g=(SF.find(f=>f[0]===o.desig)||SF[0])[2];return (o.school==='all'||(o.school==='zone'?!x.school:x.school===o.school))&&(o.cat==='all'||sc?.cat===o.cat)&&(!o.mg||o.mg==='all'||(!!sc&&mgOk(sc,o)))&&g(x)&&(o.status==='all'||(x.status||'Regular')===o.status)}).sort((a,b)=>placeName(a.school).localeCompare(placeName(b.school))||a.name.localeCompare(b.name)).map(x=>{const sc=school(x.school);let ret='';if(x.dob){const d=new Date(x.dob+'T00:00');if(!isNaN(d)){d.setFullYear(d.getFullYear()+60);ret=d.toISOString().slice(0,10)}}return [x.name,x.desig,x.subject,x.section,placeName(x.school),sc?.udise,catName(sc?.cat),x.empid,x.phone,x.qual,fdate(x.dob),fdate(x.doj),fdate(ret),x.status||'Regular',x.djdesig,fdate(x.dop),x.pgsub,x.third,x.fifth,x.post,parentName(x),x.pzone,x.pdist,fdate(x.wfrom),stayNow(x),(x.posts||[]).map(postLine).join(' | ')]})},
+ staff:{t:'Teachers & staff',g:[[4,'School (place of posting)'],[1,'Designation'],[6,'Sub-section'],[13,'Status']],f:['mg','cat','school','desig','status'],cols:['Name','Designation','Subject','Section (ZEO office)','Place of posting','School UDISE','Sub-section','Employee ID','Phone','Qualification','Date of birth','Date of joining','Retirement (60 yrs)','Status','Designation at joining','Date of promotion','Subject in PG','5th Zone Served','5th Zone school','Working on','Parent school','Parent zone','Parent district','Working here from','Stay period','Last postings'],
+  rows:o=>S.staff.filter(x=>{const sc=school(x.school);const g=(SF.find(f=>f[0]===o.desig)||SF[0])[2];return (o.school==='all'||(o.school==='zone'?!x.school:x.school===o.school))&&(o.cat==='all'||sc?.cat===o.cat)&&(!o.mg||o.mg==='all'||(!!sc&&mgOk(sc,o)))&&g(x)&&(o.status==='all'||(x.status||'Regular')===o.status)}).sort((a,b)=>placeName(a.school).localeCompare(placeName(b.school))||a.name.localeCompare(b.name)).map(x=>{const sc=school(x.school);let ret='';if(x.dob){const d=new Date(x.dob+'T00:00');if(!isNaN(d)){d.setFullYear(d.getFullYear()+60);ret=d.toISOString().slice(0,10)}}return [x.name,x.desig,x.subject,x.section,placeName(x.school),sc?.udise,catName(sc?.cat),x.empid,x.phone,x.qual,fdate(x.dob),fdate(x.doj),fdate(ret),x.status||'Regular',x.djdesig,fdate(x.dop),x.pgsub,x.fifth,x.fifthsch,x.post,parentName(x),x.pzone,x.pdist,fdate(x.wfrom),stayNow(x),(x.posts||[]).map(postLine).join(' | ')]})},
  students:{t:'Students (one row per school)',g:[[2,'Sub-section']],sumFrom:3,f:['mg','cat','school'],cols:()=>['School','UDISE','Sub-section',...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[`${c==='KG'?'KG':'Class '+c} boys`,`${c==='KG'?'KG':'Class '+c} girls`]),'Total boys','Total girls','Total','CWSN','SC/ST'],
   rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&mgOk(s,o)&&(o.school==='all'||s.id===o.school)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const st=s.stu||{};return [s.name,s.udise,catName(s.cat),...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[st[c]?.b??'',st[c]?.g??'']),num(s.boys),num(s.girls),studs(s),s.cwsn,s.scst]})},
  studcls:{t:'Students (class-wise under each school)',g:[[0,'School'],[2,'Sub-section'],[3,'Class']],sum:[4,5,6],f:['mg','cat','school'],cols:['School','UDISE','Sub-section','Class','Boys','Girls','Total'],
