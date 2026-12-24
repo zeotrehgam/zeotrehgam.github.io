@@ -1242,7 +1242,6 @@ function tPin(old){ // old = the PIN from the school: the teacher must choose an
   openD();
 }
 /* ---------- time table ---------- */
-const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat'],DAYF=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const SUBJ=['Maths','Science','English','Urdu','SST','Kashmiri','Physical Education','Vocational Education','Any other'],STREAM=['Medical','Non Medical','Arts','Commerce'];
 const isHS=c=>c==='11'||c==='12';
 let TT={sid:'',e:{},ready:false,err:''},ttStop=null,ttV='teacher';
@@ -1251,16 +1250,18 @@ function ttListen(sid){
   if(!(window.FB&&FB.ok&&FB.user)||(TT.sid===sid&&ttStop))return;ttOff();TT.sid=sid;const go=()=>{if($('ttbox'))ttFill();if($('tmtt'))tTimeFill()};
   ttStop=FB.ttWatch(sid,e=>{if(TT.sid!==sid)return;TT.e=e;TT.ready=true;TT.err='';go();if(isT())render()},x=>{if(TT.sid!==sid)return;ttStop=null;TT.err=(x&&x.code)==='permission-denied'?'Firebase is not allowing the time table yet. The new rules need to be published.':'Could not load the time table. Check the internet.';go()});
 }
+// typed time -> 24-hour HH:MM. Takes 10:30, 10.30, 1030, 10, 1:20 pm. Without am/pm: 7 to 11 is morning, 12 to 6 is afternoon.
+const tParse=v=>{const m=String(v||'').trim().toLowerCase().replace(/\s+/g,' ').match(/^(\d{1,2})(?:\s?[:.\-, ]\s?(\d{2})|(\d{2}))?\s?([ap])?\.?\s?(m)?\.?$/);if(!m)return '';let h=+m[1];const n=+(m[2]||m[3]||0),p=m[4];
+  if(n>59||h>23||(p&&(h<1||h>12))||(m[5]&&!p))return '';if(p)h=h%12+(p==='p'?12:0);else if(h<7&&h>0)h+=12;return String(h).padStart(2,'0')+':'+String(n).padStart(2,'0')};
 const ttWhen=x=>t12(x.from)+' – '+t12(x.to);
 const ttCls=x=>(x.c==='KG'?'KG':'Class '+x.c)+(x.sec?' '+x.sec:'');
 const ttSub=x=>x.st?x.st+(x.s?' · '+x.s:''):x.s;
-const ttDay=x=>(x.d||[]).length===6?'Mon to Sat':(x.d||[]).map(i=>DAYS[i]).join(', ');
 const ttList=()=>Object.entries(TT.e).map(([id,x])=>({...x,id})).sort((a,b)=>String(a.from).localeCompare(String(b.from))||String(a.to).localeCompare(String(b.to)));
 const ttWho=x=>{const p=S.staff.find(s=>s.id===x.t);return p&&p.school===TT.sid&&p.status!=='Retired'?p.name:''};
 const clsIx=c=>c==='KG'?0:Number(c);
-const ttClash=(x,L)=>{const h=(a,b)=>a.from<b.to&&b.from<a.to&&(a.d||[]).some(i=>(b.d||[]).includes(i));const o=L.filter(y=>y.id!==x.id&&h(x,y));
+const ttClash=(x,L)=>{const h=(a,b)=>a.from<b.to&&b.from<a.to;const o=L.filter(y=>y.id!==x.id&&h(x,y));
   const t=o.find(y=>y.t===x.t),c=o.find(y=>y.c===x.c&&(y.sec||'')===(x.sec||'')&&(!x.st||!y.st||x.st===y.st)&&y.t!==x.t);
-  return [t&&`This teacher already has ${ttCls(t)} (${ttSub(t)}) at ${ttWhen(t)}, ${ttDay(t)}.`,c&&`${ttCls(c)} already has ${ttSub(c)} with ${ttWho(c)||c.tn} at ${ttWhen(c)}, ${ttDay(c)}.`].filter(Boolean)};
+  return [t&&`This teacher already has ${ttCls(t)} (${ttSub(t)}) at ${ttWhen(t)}.`,c&&`${ttCls(c)} already has ${ttSub(c)} with ${ttWho(c)||c.tn} at ${ttWhen(c)}.`].filter(Boolean)};
 function openTT(sid){
   if(!canEdit(sid))return;ttListen(sid);
   $('dt').textContent='Time table · '+sname(sid);
@@ -1273,15 +1274,15 @@ function ttGrid(L){ // rows = times, columns = classes
   const cols=[...new Set(L.map(x=>x.c+'|'+(x.sec||'')+'|'+(x.st||'')))].sort((a,b)=>{const [c,p,q]=a.split('|'),[d,u,v]=b.split('|');return clsIx(c)-clsIx(d)||p.localeCompare(u)||q.localeCompare(v)});
   const rows=[...new Set(L.map(x=>x.from+'|'+x.to))].sort();
   return {head:['Time',...cols.map(k=>{const [c,sec,st]=k.split('|');return ttCls({c,sec})+(st?' '+st:'')})],
-    rows:rows.map(k=>{const [from,to]=k.split('|');return [ttWhen({from,to}),...cols.map(q=>L.filter(x=>x.from+'|'+x.to===k&&x.c+'|'+(x.sec||'')+'|'+(x.st||'')===q).map(x=>({s:x.s||x.st,t:ttWho(x)||x.tn+' (left)',d:(x.d||[]).length===6?'':ttDay(x)})))]})};
+    rows:rows.map(k=>{const [from,to]=k.split('|');return [ttWhen({from,to}),...cols.map(q=>L.filter(x=>x.from+'|'+x.to===k&&x.c+'|'+(x.sec||'')+'|'+(x.st||'')===q).map(x=>({s:x.s||x.st,t:ttWho(x)||x.tn+' (left)'})))]})};
 }
-const ttTable=g=>`<table class="ttg"><thead><tr>${g.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${g.rows.map(r=>`<tr><th>${esc(r[0])}</th>${r.slice(1).map(c=>`<td>${c.map(e=>`<div><b>${esc(e.s)}</b><br>${esc(e.t)}${e.d?`<br><i>${esc(e.d)}</i>`:''}</div>`).join('')||'–'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const ttTable=g=>`<table class="ttg"><thead><tr>${g.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${g.rows.map(r=>`<tr><th>${esc(r[0])}</th>${r.slice(1).map(c=>`<td>${c.map(e=>`<div><b>${esc(e.s)}</b><br>${esc(e.t)}</div>`).join('')||'–'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 function ttFill(){
   const bx=$('ttbox');if(!bx)return;$('dbody').querySelectorAll('[data-ttv]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ttv===ttV));
   if(TT.err){bx.innerHTML=`<div class="empty">${esc(TT.err)}</div>`;return}if(!TT.ready){bx.innerHTML='<div class="empty">Loading…</div>';return}
   const L=ttList(),staff=S.staff.filter(x=>x.school===TT.sid&&x.status!=='Retired');
   if(!L.length){bx.innerHTML=empty('No classes added yet','Tap “Add class”. Choose the teacher, class and subject, then write the time.');return}
-  const row=(x,a,b)=>`<button class="row" data-tte="${esc(x.id)}"><div class="m"><b>${esc(a)}</b><small>${esc(b)}</small></div><small style="white-space:nowrap;text-align:right">${esc(ttWhen(x))}<br>${esc(ttDay(x))}</small></button>`;
+  const row=(x,a,b)=>`<button class="row" data-tte="${esc(x.id)}"><div class="m"><b>${esc(a)}</b><small>${esc(b)}</small></div><small style="white-space:nowrap;font-weight:600">${esc(ttWhen(x))}</small></button>`;
   if(ttV==='full')bx.innerHTML=`<div style="overflow-x:auto">${ttTable(ttGrid(L))}</div><p class="help" style="margin-top:8px">Slide sideways to see all classes. Tap <b>Print / PDF</b> for the full page.</p>`;
   else if(ttV==='class'){const ks=[...new Set(L.map(ttCls))].sort((a,b)=>{const f=k=>L.find(x=>ttCls(x)===k);return clsIx(f(a).c)-clsIx(f(b).c)||a.localeCompare(b)});
     bx.innerHTML=ks.map(k=>`<div class="sec">${esc(k)}</div><div class="list">${L.filter(x=>ttCls(x)===k).map(x=>row(x,ttSub(x),ttWho(x)||x.tn+' – no longer in this school')).join('')}</div>`).join('')}
@@ -1297,59 +1298,57 @@ function ttForm(sid,id,pre){
   const staff=S.staff.filter(x=>x.school===sid&&x.status!=='Retired').sort((a,b)=>a.name.localeCompare(b.name));
   $('dt').textContent=id?'Edit class':'Add class';
   if(!staff.length){$('dbody').innerHTML='<div class="empty">Add the teachers of this school first.</div><div class="acts"><button id="tfb">Back</button></div>';$('tfb').onclick=()=>openTT(sid);openD();return}
-  const cl=CLS[sc.cat]||CLS.HS,known=!x0.s||SUBJ.includes(x0.s),days=new Set(x0.d||[0,1,2,3,4,5]);
+  const cl=CLS[sc.cat]||CLS.HS,known=!x0.s||SUBJ.includes(x0.s);
   $('dbody').innerHTML=`<form id="ttf">${field({k:'ttt',l:'1. Teacher',t:'select',req:1,o:[['','Choose teacher…'],...staff.map(p=>[p.id,p.name+(p.desig?' · '+dsg(p):'')])]},staff.some(p=>p.id===x0.t)?x0.t:'')}
    <div class="two">${field({k:'ttc',l:'2. Class',t:'select',req:1,o:[['','Choose…'],...cl.map(c=>[c,c==='KG'?'KG':'Class '+c])]},x0.c||'')}${field({k:'ttse',l:'Section (optional)',t:'text'},x0.sec||'')}</div>
    ${field({k:'ttst',l:'3. Stream',t:'select',o:[['','Choose…'],...STREAM.map(c=>[c,c])]},x0.st||'')}${field({k:'ttsn',l:'Subject name (optional), e.g. Physics',t:'text'},x0.st?x0.s:'')}
    ${field({k:'tts',l:'3. Subject',t:'select',o:[['','Choose…'],...SUBJ.map(c=>[c,c])]},x0.st?'':known?x0.s||'':'Any other')}${field({k:'ttx',l:'Write the subject *',t:'text'},!x0.st&&!known?x0.s:'')}
-   <div class="two">${field({k:'ttfr',l:'4. From',t:'time',req:1},x0.from||'')}${field({k:'ttto',l:'To',t:'time',req:1},x0.to||'')}</div>
-   <div class="f"><span>5. Days</span><div class="seg" style="--c:#2e5aa8;grid-template-columns:repeat(6,1fr);gap:5px">${DAYS.map((d,i)=>`<button type="button" data-dy="${i}" style="padding:0;font-size:14px">${d}</button>`).join('')}</div></div>
+   <div class="two">${field({k:'ttfr',l:'4. Time from',t:'text',req:1},x0.from?t12(x0.from):'')}${field({k:'ttto',l:'Time to',t:'text',req:1},x0.to?t12(x0.to):'')}</div><p class="help" id="ttsee" role="status" style="margin-top:-4px;font-weight:600"></p>
+   <p class="help">This applies to all days, Monday to Saturday.</p>
    <p class="err" id="ttfe" style="white-space:pre-line"></p><div class="acts">${id?'<button type="button" class="dan" id="tfd">Delete</button>':''}<button type="button" id="tfb">Back</button><button class="pri" id="tfs">Save</button></div>
    ${id?'':'<div class="acts"><button type="button" id="tfn">Save and add next class</button></div>'}</form>`;
+  $('f_ttfr').placeholder='e.g. 10:00';$('f_ttto').placeholder='e.g. 10:40';['f_ttfr','f_ttto'].forEach(k=>{$(k).autocomplete='off';$(k).maxLength=10});
+  const tsee=()=>{const a=$('f_ttfr').value.trim(),b=$('f_ttto').value.trim(),f=tParse(a),t=tParse(b);$('ttsee').textContent=(a&&!f)||(b&&!t)?'Write the time like 10:00 or 1:20 pm':f&&t?ttWhen({from:f,to:t}):''};
   $('f_ttse').maxLength=10;$('f_ttsn').maxLength=$('f_ttx').maxLength=40;
   const hid=(k,h)=>$('f_'+k).closest('.f').hidden=h,sync=()=>{const h=isHS($('f_ttc').value);hid('ttst',!h);hid('ttsn',!h);hid('tts',h);hid('ttx',h||$('f_tts').value!=='Any other')};
   $('f_ttc').onchange=$('f_tts').onchange=sync;sync();
-  const dr=()=>$('dbody').querySelectorAll('[data-dy]').forEach(b=>b.setAttribute('aria-pressed',days.has(+b.dataset.dy)));
-  $('dbody').querySelectorAll('[data-dy]').forEach(b=>b.onclick=()=>{const i=+b.dataset.dy;days.has(i)?days.delete(i):days.add(i);dr();ask=''});dr();
-  let ask='',next=false;const lab=()=>{$('tfs').textContent=ask?'Save anyway':'Save'};$('ttf').oninput=()=>{ask='';lab()};
+  let ask='',next=false;const lab=()=>{$('tfs').textContent=ask?'Save anyway':'Save'};$('ttf').oninput=()=>{ask='';lab();tsee()};tsee();
   $('tfb').onclick=()=>openTT(sid);if($('tfn'))$('tfn').onclick=()=>{next=true;$('ttf').requestSubmit()};
   if($('tfd'))$('tfd').onclick=()=>confirmD('Delete this class?',`${esc(ttCls(x0))} · ${esc(ttSub(x0))} will be removed from the time table.`,'Delete',async()=>{try{await FB.ttDel(sid,id);toast('Deleted')}catch(e){toast('Could not delete. Check the internet.')}openTT(sid)},()=>ttForm(sid,id));
   $('ttf').onsubmit=async e=>{e.preventDefault();const nx=next;next=false;const v=k=>$('f_'+k).value.trim(),er=$('ttfe'),h=isHS(v('ttc')),p=staff.find(q=>q.id===v('ttt'));
     if(!p){er.textContent='Choose the teacher.';return}if(h&&!v('ttst')){er.textContent='Choose the stream.';return}
     const sub=h?v('ttsn'):v('tts')==='Any other'?v('ttx'):v('tts');if(!h&&!sub){er.textContent=v('tts')?'Write the subject.':'Choose the subject.';return}
-    if(!v('ttfr')||!v('ttto')||v('ttto')<=v('ttfr')){er.textContent='The “To” time must be after the “From” time.';return}if(!days.size){er.textContent='Choose at least one day.';return}
-    const o={t:p.id,tn:p.name,c:v('ttc'),sec:v('ttse').toUpperCase(),st:h?v('ttst'):'',s:sub,from:v('ttfr'),to:v('ttto'),d:[...days].sort(),at:new Date().toISOString()},eid=id||uid();
+    const fr=tParse(v('ttfr')),to=tParse(v('ttto'));if(!fr||!to){er.textContent='Write both times like 10:00 or 1:20 pm.';return}if(to<=fr){er.textContent='The “To” time must be after the “From” time.';return}
+    const o={t:p.id,tn:p.name,c:v('ttc'),sec:v('ttse').toUpperCase(),st:h?v('ttst'):'',s:sub,from:fr,to,at:new Date().toISOString()},eid=id||uid();
     const w=ttClash({...o,id:eid},ttList()).join('\n');if(w&&ask!==w){ask=w;er.textContent=w+'\nChange it, or save anyway if this is correct (for example, two classes taught together).';lab();return}
     $('tfs').disabled=true;er.textContent='';
     try{await FB.ttSet(sid,eid,o)}catch(z){$('tfs').disabled=false;er.textContent=z&&z.code==='permission-denied'?'Not allowed. The new Firebase rules may not be published yet.':'Could not save. Check the internet.';return}
-    toast('Saved');nx?ttForm(sid,null,{t:o.t,from:o.to,d:o.d}):openTT(sid)};
+    toast('Saved');nx?ttForm(sid,null,{t:o.t}):openTT(sid)};
   openD();
 }
 function ttPrint(){
   const L=ttList(),er=$('tterr');if(!TT.ready||!L.length){er.textContent='Add some classes first.';return}
   const T=[...new Set(L.map(x=>x.t))].map(t=>{const M=L.filter(x=>x.t===t);return [ttWho(M[0])||M[0].tn+' (left)',M]}).sort((a,b)=>a[0].localeCompare(b[0]));const sc=school(TT.sid);
   const h=`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Time table - ${esc(sc.name)}</title><style>@page{size:A4 landscape;margin:10mm}body{font:12px/1.35 system-ui,Segoe UI,Arial,sans-serif;color:#222;margin:12px}h1{font-size:19px;margin:0}h2{font-size:15px;margin:18px 0 6px;color:#c8371e}p{margin:2px 0 10px;color:#555}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:5px;text-align:center;vertical-align:top}thead th{background:#f3ece2}tbody th{white-space:nowrap}td div+div{border-top:1px dashed #bbb;margin-top:4px;padding-top:4px}.l td{text-align:left}tr{break-inside:avoid}.bar button{font:inherit;font-weight:700;padding:8px 14px;border-radius:999px;border:0;background:#c8371e;color:#fff;margin-bottom:10px}@media print{.bar{display:none}}</style></head><body><div class="bar"><button onclick="print()">Print / Save as PDF</button></div>
-   <h1>${esc(sc.name)} · Time table</h1><p>UDISE ${esc(sc.udise||'—')} · ${esc(new Date().toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'}))} · Monday to Saturday unless days are shown</p><h2>Class-wise</h2>${ttTable(ttGrid(L))}
-   <h2>Teacher-wise</h2><table class="l"><thead><tr><th>Teacher</th><th>Time</th><th>Class</th><th>Subject</th><th>Days</th></tr></thead><tbody>${T.map(([n,M])=>M.map((x,i)=>`<tr>${i?'':`<td rowspan="${M.length}"><b>${esc(n)}</b></td>`}<td>${esc(ttWhen(x))}</td><td>${esc(ttCls(x))}</td><td>${esc(ttSub(x))}</td><td>${esc(ttDay(x))}</td></tr>`).join('')).join('')}</tbody></table></body></html>`;
+   <h1>${esc(sc.name)} · Time table</h1><p>UDISE ${esc(sc.udise||'—')} · ${esc(new Date().toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'}))} · Monday to Saturday</p><h2>Class-wise</h2>${ttTable(ttGrid(L))}
+   <h2>Teacher-wise</h2><table class="l"><thead><tr><th>Teacher</th><th>Time</th><th>Class</th><th>Subject</th></tr></thead><tbody>${T.map(([n,M])=>M.map((x,i)=>`<tr>${i?'':`<td rowspan="${M.length}"><b>${esc(n)}</b></td>`}<td>${esc(ttWhen(x))}</td><td>${esc(ttCls(x))}</td><td>${esc(ttSub(x))}</td></tr>`).join('')).join('')}</tbody></table></body></html>`;
   const u=URL.createObjectURL(new Blob([h],{type:'text/html'}));if(!window.open(u,'_blank'))er.textContent='Allow pop-ups for this site to print the time table.';setTimeout(()=>URL.revokeObjectURL(u),120000);
 }
 const myTT=()=>{const m=meT();return m&&TT.sid===m.sid?ttList().filter(x=>x.t===m.id):[]};
-const dayNow=()=>(new Date().getDay()+6)%7; // 0 = Monday, 6 = Sunday
 function tTime(){$('dt').textContent='My time table';$('dbody').innerHTML='<div id="tmtt"></div>';ttListen(meT().sid);tTimeFill();openD()}
 function tTimeFill(){
   const bx=$('tmtt');if(!bx)return;if(TT.err){bx.innerHTML=`<div class="empty">${esc(TT.err)}</div>`;return}if(!TT.ready){bx.innerHTML='<div class="empty">Loading…</div>';return}
-  const L=myTT(),n=dayNow();if(!L.length){bx.innerHTML=empty('No classes yet','Your school has not added your classes to the time table.');return}
-  const day=i=>{const M=L.filter(x=>(x.d||[]).includes(i));return M.length?`<div class="list">${M.map(x=>`<div class="row"><div class="m"><b>${esc(ttCls(x))}</b><small>${esc(ttSub(x))}</small></div><small style="white-space:nowrap;font-weight:600">${esc(ttWhen(x))}</small></div>`).join('')}</div>`:'<p class="help" style="margin:0 0 8px">No classes</p>'};
-  bx.innerHTML=`<div class="sec" style="color:var(--acc)">Today${n<6?' · '+DAYF[n]:' · Sunday'}</div>${n<6?day(n):'<p class="help">No classes</p>'}`+DAYF.map((d,i)=>i===n?'':`<div class="sec">${d}</div>${day(i)}`).join('');
+  const L=myTT();if(!L.length){bx.innerHTML=empty('No classes yet','Your school has not added your classes to the time table.');return}
+  bx.innerHTML=`<p class="help" style="margin-top:0">Monday to Saturday · ${L.length} class${L.length===1?'':'es'} a day</p><div class="list">${L.map(x=>`<div class="row"><div class="m"><b>${esc(ttCls(x))}</b><small>${esc(ttSub(x))}</small></div><small style="white-space:nowrap;font-weight:600">${esc(ttWhen(x))}</small></div>`).join('')}</div>`;
 }
 function tAssign(){const L=addlOf(meT().rec);$('dt').textContent='Additional assignments';$('dbody').innerHTML=L.length?`<div class="list">${L.map(a=>`<div class="row"><div class="av">${svg('clipboard').replace('<svg','<svg width="20" height="20"')}</div><div class="m"><b>${esc(a)}</b></div></div>`).join('')}</div><p class="help" style="margin-top:12px">Given by your school.</p>`:empty('No additional assignment','Your school has not given you any additional assignment.');openD()}
 function vTeach(){
   const m=meT();if(!m)return empty('Loading','Please wait a moment.');
   if(m.np)return empty('Choose your own PIN first','The first PIN is known to your school, so please change it before using the portal.')+`<div class="acts" style="margin:12px 0"><button data-out="1">Sign out</button><button class="pri" data-tch="pw">Choose my PIN</button></div>`;
-  gvListen();ttListen(m.sid);const tc=myTT().filter(q=>(q.d||[]).includes(dayNow())).length;const x=m.rec,n=k=>GRV.filter(g=>(g.status||'Open')===k).length;
+  gvListen();ttListen(m.sid);const tc=myTT().length;const x=m.rec,n=k=>GRV.filter(g=>(g.status||'Open')===k).length;
   return sumCard(x.name,[dsg(x),sname(m.sid)].filter(Boolean).join(' · '),[[GRV.length,'My grievances'],[n('Open')+n('In process'),'Pending'],[n('Resolved'),'Resolved']])+
   grp('My portal',C.green,[tile('data-tch="me"','user','My details',C.green),tile('data-tch="edit"','pen','Edit my details',C.green),tile('data-griev="1"','chat','Grievance','#c2255c'),
-   tile('data-tch="tt"','cal','My time table',C.blue,tc?tc+' today':''),tile('data-tch="as"','clipboard','Additional assignments',C.blue,addlOf(x).length||'')])+
+   tile('data-tch="tt"','cal','My time table',C.blue,tc||''),tile('data-tch="as"','clipboard','Additional assignments',C.blue,addlOf(x).length||'')])+
   grp('More',C.slate,[ecTile(),dlTile(),tile('data-tch="pw"','lock','Change PIN',C.slate),tile('data-out="1"','out','Sign out',C.ink)]);
 }
 function tMe(){
