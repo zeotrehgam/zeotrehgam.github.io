@@ -287,7 +287,50 @@ const hash=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))|0;retur
 const clean=o=>JSON.parse(JSON.stringify(o));
 
 /* ---- data: read both containers, rebuild lists ---- */
-const store={},loc={};let adDocs={},sdDocs={},gotAd=false,gotSd=false,cacheOnly=true;const subs={};
+const store={},loc={};let adDocs={},sdDocs={},spDocs={},zpDocs={},gotAd=false,gotSd=false,cacheOnly=true;const subs={};
+/* ---- private details: staff phone, dates, codes etc. live in sp/<schoolId> (that school and the admin only);
+   office staff details and the cash book live in zp/ (admin only). Everyone else gets only the fields in PUB. ---- */
+const PUB=['id','name','desig','subject','school','section','photo','status','updated'];
+const isPub=(k,o)=>PUB.includes(k)||(k==='phone'&&!o.school); // office contact numbers are shown to everyone in the app
+const full1=v=>v!==''&&v!=null&&!(Array.isArray(v)&&!v.length);
+const split=o=>{const pub={},priv={};for(const [k,v] of Object.entries(o))(isPub(k,o)?pub:priv)[k]=v;return {pub,priv}};
+const some=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>full1(v)));
+let pvKey='',pvStop=[],ploc={};FB.privReady=false;FB.privErr='';
+function viewer(){const e=auth.currentUser&&auth.currentUser.email;if(!e)return '';if(e===ADMIN_EMAIL)return 'A';const sid=Object.keys(sdDocs).find(k=>sdDocs[k].auth===e);return sid?'S'+sid:''}
+function privWatch(){
+  const k=viewer();if(k===pvKey)return;pvKey=k;pvStop.forEach(f=>{try{f()}catch(e){}});pvStop=[];spDocs={};zpDocs={};FB.privReady=false;FB.privErr='';
+  if(!k)return;
+  const need=k==='A'?['sp','zp']:['sp'],got=new Set();
+  const ok=(c,put)=>s=>{if(pvKey!==k)return;put(s);if(!s.metadata.fromCache)got.add(c);FB.privReady=need.every(x=>got.has(x));rebuild()};
+  const bad=e=>{if(pvKey!==k)return;console.warn(e);FB.privReady=false;FB.privErr=(e&&e.code)||'error'};
+  const all=s=>Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));const o={includeMetadataChanges:true};
+  if(k==='A')pvStop=[fs.collection('sp').onSnapshot(o,ok('sp',s=>{spDocs=all(s)}),bad),fs.collection('zp').onSnapshot(o,ok('zp',s=>{zpDocs=all(s)}),bad)];
+  else pvStop=[fs.doc('sp/'+k.slice(1)).onSnapshot(o,ok('sp',s=>{spDocs=s.exists?{[k.slice(1)]:s.data()}:{}}),bad)];
+}
+function privMerge(){
+  const v=viewer(),m=store.staff||{},P={};ploc={};
+  for(const [id,d] of Object.entries(spDocs))for(const [k,x] of Object.entries(d.p||{})){P[k]=x;ploc[k]='sp/'+id}
+  for(const [id,d] of Object.entries(zpDocs)){for(const [k,x] of Object.entries(d.p||{})){P[k]=x;ploc[k]='zp/'+id}
+    if(id.startsWith('accounts_'))for(const [k,x] of Object.entries(d.i||{})){(store.accounts=store.accounts||{})[k]=x;loc['accounts/'+k]=['zp/'+id,'i']}}
+  for(const k in m){const {pub,priv}=split(m[k]);m[k]=v==='A'||(v&&m[k].school===v.slice(1))?{...pub,...(P[k]||{}),...some(priv)}:pub}
+  if(v!=='A')delete store.accounts;
+}
+FB.exposed=()=>{let staff=0,acc=0;const n=m=>Object.values(m||{}).forEach(o=>{if(Object.keys(some(split(o).priv)).length)staff++});
+  Object.values(sdDocs).forEach(d=>n(d.staff));for(const [id,d] of Object.entries(adDocs)){if(id.startsWith('staff_'))n(d.i);if(id.startsWith('accounts_'))acc+=Object.keys(d.i||{}).length}return {staff,acc}};
+FB.protect=async step=>{ // moves private details out of the public lists; one school at a time, all or nothing for each
+  if(viewer()!=='A'||!FB.privReady)throw {code:'ezt/not-ready'};
+  const move=(from,field,to)=>fs.runTransaction(async t=>{const a=await t.get(fs.doc(from)),b=await t.get(fs.doc(to));if(!a.exists)return;
+    const cur=a.data()[field]||{},old=(b.exists&&b.data().p)||{},pub={},p={...old};
+    for(const [k,o] of Object.entries(cur)){const x=split(o);pub[k]=x.pub;const v=some(x.priv);if(Object.keys(v).length)p[k]={...(old[k]||{}),...v}}
+    if(b.exists)t.update(fs.doc(to),{p});else t.set(fs.doc(to),{p});t.update(fs.doc(from),{[field]:pub})});
+  const jobs=[...Object.keys(sdDocs).filter(i=>Object.keys(sdDocs[i].staff||{}).length).map(i=>['sd/'+i,'staff','sp/'+i]),...Object.keys(adDocs).filter(i=>i.startsWith('staff_')).map(i=>['ad/'+i,'i','zp/'+i])];
+  const acc=Object.keys(adDocs).filter(i=>i.startsWith('accounts_'));let n=0;const tot=jobs.length+acc.length;
+  for(const j of jobs){await move(...j);step&&step(++n,tot)}
+  for(const i of acc){await fs.runTransaction(async t=>{const a=await t.get(fs.doc('ad/'+i)),b=await t.get(fs.doc('zp/'+i));if(!a.exists)return;
+    const x={...((b.exists&&b.data().i)||{}),...(a.data().i||{})};if(b.exists)t.update(fs.doc('zp/'+i),{i:x});else t.set(fs.doc('zp/'+i),{i:x});t.delete(fs.doc('ad/'+i))});step&&step(++n,tot)}
+  const [a,s]=await Promise.all([fs.collection('ad').get({source:'server'}),fs.collection('sd').get({source:'server'})]);
+  adDocs={};a.docs.forEach(d=>adDocs[d.id]=d.data());sdDocs={};s.docs.forEach(d=>sdDocs[d.id]=d.data());rebuild();
+};
 function rebuild(){
   for(const k in store)delete store[k];for(const k in loc)delete loc[k];FB.sdAuth={};
   for(const [id,d] of Object.entries(sdDocs)){
@@ -297,6 +340,7 @@ function rebuild(){
   for(const [id,d] of Object.entries(adDocs)){
     const c=id.replace(/_\d+$/,'');const m=d.i||{};
     for(const [k,v] of Object.entries(m)){(store[c]=store[c]||{})[k]=v;loc[c+'/'+k]=['ad/'+id,'i']}}
+  privWatch();privMerge();
   if(!(gotAd&&gotSd))return;
   for(const c of Object.keys(subs))emit(c);
   if(FB.onData)FB.onData();
@@ -312,16 +356,19 @@ function start(){
 function route(col,item){
   if(col==='schools')return ['sd/'+item.id,col];
   if(SCHOOL_COLS.includes(col)&&item.school)return ['sd/'+item.school,col];
-  return ['ad/'+col+'_'+hash(item.id),'i'];
+  return [(col==='accounts'?'zp/':'ad/')+col+'_'+hash(item.id),'i'];
 }
 async function setItem(col,id,item){
   item=clean({...item,id});const [path,field]=route(col,item);const old=loc[col+'/'+id];
   const b=fs.batch();
+  if(col==='staff'){if(!FB.privReady)throw {code:'ezt/not-ready'};const x=split(item);item=x.pub;const to=path.startsWith('sd/')?'sp/'+path.slice(3):'zp/'+path.slice(3),was=ploc[id];
+    b.set(fs.doc(to),{p:{[id]:x.priv}},{mergeFields:[FP('p',id)]});if(was&&was!==to)b.update(fs.doc(was),FP('p',id),DEL())}
   b.set(fs.doc(path),{[field]:{[id]:item}},{mergeFields:[FP(field,id)]});
   if(old&&old[0]!==path)b.update(fs.doc(old[0]),FP(old[1],id),DEL());
   await b.commit();
 }
-async function delItem(col,id){const old=loc[col+'/'+id];if(!old)return;await fs.doc(old[0]).update(FP(old[1],id),DEL())}
+async function delItem(col,id){const old=loc[col+'/'+id];if(!old)return;
+  const b=fs.batch();b.update(fs.doc(old[0]),FP(old[1],id),DEL());if(col==='staff'&&ploc[id])b.update(fs.doc(ploc[id]),FP('p',id),DEL());await b.commit()}
 const db={
   collection(c){return {
     onSnapshot(cb,err){(subs[c]=subs[c]||[]).push(cb);start();if(gotAd&&gotSd)setTimeout(()=>cb(snapOf(c)),0);return ()=>{subs[c]=subs[c].filter(x=>x!==cb)}},
@@ -374,7 +421,7 @@ FB.signIn=async(email,pin)=>{const c=await auth.signInWithEmailAndPassword(email
 FB.createAdmin=pin=>auth.createUserWithEmailAndPassword(ADMIN_EMAIL,pin);
 FB.changePin=pin=>auth.currentUser.updatePassword(pin);
 FB.signOut=()=>auth.signOut();
-auth.onAuthStateChanged(u=>{FB.user=u;FB.authKnown=true;if(FB.onAuth)FB.onAuth(u)});
+auth.onAuthStateChanged(u=>{FB.user=u;FB.authKnown=true;if(viewer()!==pvKey)rebuild();if(FB.onAuth)FB.onAuth(u)});
 
 /* ---- suggestions (anyone can send, only the office reads) ---- */
 FB.addSugg=o=>fs.collection('sugg').doc(o.id).set(o);
@@ -522,6 +569,8 @@ const isOff=()=>sess?.role==='griev';
 const canGv=isOff;
 const full=()=>isAdmin()||!!mySid();
 const OFF_ID='EZT-GRIEVANCE';
+const pvWait=()=>{if(!(window.FB&&FB.ok)||FB.privReady)return false;toast(FB.privErr==='permission-denied'?'The new Firebase rules are not published yet, so staff records can\'t be changed.':'Private details are still loading. Try again in a moment.');return true};
+const seeStaff=x=>isAdmin()||(!!mySid()&&x.school===mySid());
 const canEdit=sid=>isAdmin()||(!!sid&&sid===mySid());
 const adminCfg=()=>S.config.find(x=>x.id==='admin');
 function setSess(v){if(!v&&window.FB&&FB.ok&&FB.user){try{FB.signOut()}catch(e){}}sess=v;STU={};stuText='';stuF={cls:'all',q:''};ui={...ui,tab:'home',q:'',staffF:'all'};closeD();$('login').dataset.mode='';render();scrollTo(0,0)}
@@ -673,6 +722,7 @@ const TITLES={accounts:'account entry',mdm:'MDM report',schools:'school',staff:'
 const canDel=(col,item)=>isAdmin()||((col==='staff'||col==='mdm')&&!!item.school&&item.school===mySid());
 function openForm(col,item,back){
   if(!isAdmin()&&!(mySid()&&['staff','mdm','schools'].includes(col)&&(!item?.id||(col==='schools'?item.id===mySid():item.school===mySid()))))return;
+  if((col==='staff'||col==='accounts')&&pvWait())return;
   if(col==='mdm'&&!vis('schools').length){toast('Add a school first');return}
   const isNew=!item?.id;stPh=undefined;
   const it=col==='schools'&&item?.pending?{...item,name:''}:item;
@@ -1665,7 +1715,7 @@ function openSearch(kind){
       $('srout').innerHTML=schoolCardH(s);}
     else{const k=normE(q.value);if(k.length<3){$('srerr').textContent='Enter the full employee code.';return}
       const p=S.staff.filter(x=>normE(x.empid)===k);
-      if(!p.length){$('srout').innerHTML=`<div class="empty">No official found with employee code <b>${esc(k)}</b>.<br>Check the code and try again.</div>`;return}
+      if(!p.length){$('srout').innerHTML=`<div class="empty">${isAdmin()?'No official found':mySid()?'No one in your school was found':'Employee codes are private, so please log in to search. No one was found'} with employee code <b>${esc(k)}</b>.</div>`;return}
       $('srout').innerHTML=p.map(officialCardH).join('');}
     wireOut();
     $('srout').scrollIntoView({block:'start',behavior:'smooth'})};
@@ -1678,9 +1728,9 @@ function officialCardH(x){
   return `<div style="border:1px solid var(--line);border-radius:18px;padding:14px;margin-top:6px;background:var(--panel)">
    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">${x.photo?`<img src="${blob(x.photo)}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover">`:`<div style="width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,#2e5aa8 14%,transparent);color:#2e5aa8;font-weight:800;font-size:20px">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</div>`}
    <div><b style="font-size:17px">${esc(x.name)}</b><div class="help" style="margin:2px 0 0">${esc(x.desig||'')}${x.subject?' · '+esc(x.subject):''}</div></div></div>
-   ${kvH([['Employee code',full()?x.empid:''],['Designation',x.desig],['Subject',x.subject],['Posted at',x.school?(sc?.name||'—'):'Zonal Education Office, Trehgam'],['School UDISE',sc?.udise],['Sub-section',sc?catName(sc.cat)+' School':''],['Section',x.section],...(full()?[['Phone',x.phone],['Email ID',x.email],['Qualification',x.qual],['Date of birth',fdate(x.dob)],['Date of joining',fdate(x.doj)],['Date of retirement',ret&&ret+' (60 years)'],['Status',x.status||'Regular'],...svcKv(x)]:[])])}${full()?postsH(x):'<p class="help" style="margin:12px 0 0">Log in to see full details.</p>'}
+   ${kvH([['Employee code',seeStaff(x)?x.empid:''],['Designation',x.desig],['Subject',x.subject],['Posted at',x.school?(sc?.name||'—'):'Zonal Education Office, Trehgam'],['School UDISE',sc?.udise],['Sub-section',sc?catName(sc.cat)+' School':''],['Section',x.section],...(seeStaff(x)?[['Phone',x.phone],['Email ID',x.email],['Qualification',x.qual],['Date of birth',fdate(x.dob)],['Date of joining',fdate(x.doj)],['Date of retirement',ret&&ret+' (60 years)'],['Status',x.status||'Regular'],...svcKv(x)]:[])])}${seeStaff(x)?postsH(x):'<p class="help" style="margin:12px 0 0">Only the person\'s own school and the Zonal Office can see full details.</p>'}
    ${sc?`<div class="acts" style="margin-top:12px"><button data-srsch="${esc(sc.id)}">View school details</button></div>`:''}
-   ${boxH('Transfer history',(full()?hist:[]).map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join(''))}</div>`;
+   ${boxH('Transfer history',(seeStaff(x)?hist:[]).map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join(''))}</div>`;
 }
 function schoolCardH(s){
   const cover=s.photos?.[0];const st=s.stu||{};const cl=CLS[s.cat]||CLS.HS;let tb=0,tg=0;
@@ -1695,7 +1745,7 @@ function schoolCardH(s){
    ${s.head?`<div style="display:flex;gap:12px;align-items:center;padding:10px;border-radius:14px;background:var(--bg);margin-bottom:12px">${s.hoiPhoto?`<img src="${blob(s.hoiPhoto)}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover">`:`<div style="width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,#c8371e 14%,transparent);color:#c8371e;font-weight:800;font-size:20px">${esc(s.head.trim().charAt(0).toUpperCase())}</div>`}<div><small class="help" style="margin:0">Head of Institution</small><div><b>${esc(s.head)}</b></div><small class="help" style="margin:0">${esc(s.hoiDesig||'')}</small></div></div>`:''}
    ${kvH([['UDISE code',s.udise],['School ID',s.sid],['Type',mgName(s)+' school'],['Sub-section',catName(s.cat)],['Phone',s.phone],['Email',s.email],['Location',s.village],['Established',s.est],['Medium',s.medium],['Students',studs(s)?`${studs(s)} (Boys ${num(s.boys)}, Girls ${num(s.girls)})`:''],['CWSN',s.cwsn],['SC / ST',s.scst],['Staff posted',staff.length]])}
    ${boxH('Students class-wise',srows?`<table class="t"><thead><tr><th>Class</th><th>Boys</th><th>Girls</th><th>Total</th></tr></thead><tbody>${srows}</tbody><tfoot><tr><td>Total</td><td>${tb}</td><td>${tg}</td><td>${tb+tg}</td></tr></tfoot></table>`:'')}
-   ${boxH(`Staff (${staff.length})`,staff.map(x=>`<p style="margin:6px 0;font-size:14px">${x.photo?`<img src="${blob(x.photo)}" alt="" loading="lazy" style="width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px">`:''}<b>${esc(x.name)}</b> · ${esc(x.desig||'')}${x.subject?' ('+esc(x.subject)+')':''}${full()&&x.empid?`<br><small class="help">Emp. code ${esc(x.empid)}${x.phone?' · '+esc(x.phone):''}</small>`:''}</p>`).join(''))}
+   ${boxH(`Staff (${staff.length})`,staff.map(x=>`<p style="margin:6px 0;font-size:14px">${x.photo?`<img src="${blob(x.photo)}" alt="" loading="lazy" style="width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px">`:''}<b>${esc(x.name)}</b> · ${esc(x.desig||'')}${x.subject?' ('+esc(x.subject)+')':''}${seeStaff(x)&&x.empid?`<br><small class="help">Emp. code ${esc(x.empid)}${x.phone?' · '+esc(x.phone):''}</small>`:''}</p>`).join(''))}
    ${boxH('Building',bh.length?kvH(bh.map(f=>[esc(f.l),d[f.k]])):'')}
    ${boxH('Results',rs.map(r=>{const p=num(r.appeared)?Math.round(num(r.passed)/num(r.appeared)*100):0;return `<p style="margin:6px 0;font-size:14px"><b>${esc(r.year)} · Class ${esc(r.cls)}</b>: ${num(r.passed)} of ${num(r.appeared)} passed (${p}%)${r.topper?`<br><small class="help">Topper ${esc(r.topper)}${r.tpct?' — '+esc(r.tpct)+'%':''}</small>`:''}</p>`}).join(''))}
    ${boxH(`Photos (${ph.length})`,ph.length?`<div class="ph">${ph.map((p,i)=>`<figure><img src="${blob(p.id)}" alt="Photo ${i+1}" loading="lazy"></figure>`).join('')}</div>`:'')}
@@ -2151,7 +2201,7 @@ function vHome(){
     ...HEADS.slice(0,4).map(h=>h==='Salary'?tile('data-sal="1"','book','Salary',C.teal,S.salmsg.length?S.salmsg.length+' msg':''):tile(`data-afgo="${esc(h)}"`,'book',esc(h),C.teal))])+
   (guest?'':grp('Reports &amp; settings',C.slate,[
     tile('data-report="1"','results','Reports',C.green),
-    tile('data-backup="1"','bulk','Backup &amp; restore',C.teal),
+    pvTile(),tile('data-backup="1"','bulk','Backup &amp; restore',C.teal),
     tile('data-meetset="1"','video','Online meeting setup',C.blue),
     tile('data-suggadm="1"','chat','Suggestions received',C.saff,(loadSugg(),sgNew()||'')),
     tile('data-ids="1"','key','School logins',C.plum),
@@ -2404,7 +2454,7 @@ function openPerson(id){
 /* ---------- transfer of staff between schools ---------- */
 const placeName=id=>id?sname(id):'Zonal Education Office';
 function openTransfer(pre){
-  if(!sess)return;
+  if(!sess||pvWait())return;
   const mine=[...vis('staff')].filter(x=>isAdmin()||x.school===mySid()).sort((a,b)=>a.name.localeCompare(b.name));
   const all=[...S.schools].sort((a,b)=>a.name.localeCompare(b.name));
   const log=S.staff.flatMap(x=>(x.hist||[]).map(h=>({...h,who:x.name}))).filter(h=>isAdmin()||h.from===mySid()||h.to===mySid()).sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,15);
@@ -2525,7 +2575,7 @@ function parseBulk(col,text,def){
 let bulkText={schools:'',staff:''};
 function openBulk(col,sid){
   if(!isAdmin()&&!(mySid()&&col==='staff'))return;
-  if(col==='schools'&&!isAdmin())return;
+  if(col==='schools'&&!isAdmin())return;if(col==='staff'&&pvWait())return;
   const B=BULK[col];const back=sid?()=>openSchool(sid,'staff'):null;
   $('dt').textContent=B.t;
   const defs=col==='schools'?''
@@ -2730,7 +2780,24 @@ function openReports(kind){
 
 
 /* ---------- full backup & restore (admin) ---------- */
+function openProtect(){
+  if(!isAdmin()||pvWait())return;const x=FB.exposed();
+  $('dt').textContent='Protect private details';
+  if(!x.staff&&!x.acc){$('dbody').innerHTML='<p style="margin-top:0">✓ Private staff details and the cash book are protected.</p><div class="acts"><button class="pri" id="pvx">Done</button></div>';$('pvx').onclick=closeD;openD();return}
+  $('dbody').innerHTML=`<p style="margin-top:0"><b>${x.staff}</b> staff records and <b>${x.acc}</b> account entries can still be read without login. This moves the private part to a protected place. Nothing is deleted.</p>
+   <p class="help">After this, a school sees private details of its own staff only. The admin sees all. A backup file is downloaded first. Keep it safe, and keep this page open until it finishes.</p>
+   <p class="err" id="pverr"></p><div class="acts"><button id="pvx">Cancel</button><button class="pri" id="pvgo">Backup and protect</button></div>`;
+  $('pvx').onclick=closeD;
+  $('pvgo').onclick=async()=>{const b=$('pvgo'),er=$('pverr');b.disabled=$('pvx').disabled=true;er.textContent='';
+    try{const o={app:'ZEOTrehgam',at:new Date().toISOString(),data:{}};COLS.forEach(c=>o.data[c]=S[c]);await dls.save({filename:'ZEOTrehgam backup '+today()+'.json',data:JSON.stringify(o)})}
+    catch(e){er.textContent='The backup could not be downloaded, so nothing was changed.';b.disabled=$('pvx').disabled=false;return}
+    try{await FB.protect((n,t)=>{b.textContent=`Moving ${n} of ${t}…`});render();openProtect();toast('Private details are protected')}
+    catch(e){console.warn(e);b.textContent='Try again';b.disabled=$('pvx').disabled=false;er.textContent=(e&&e.code)==='permission-denied'?'Firebase refused this. Publish the new rules first, then try again.':'Stopped before finishing. Nothing is lost. Check the internet and try again.'}};
+  openD();
+}
+const pvTile=()=>{if(!isAdmin()||!(window.FB&&FB.ok))return '';const x=FB.exposed();return x.staff||x.acc?tile('data-protect="1"','lock','Protect private details','#c8371e',x.staff+x.acc):''};
 function openBackup(){
+  if(pvWait())return;
   if(!isAdmin())return;
   const n=COLS.reduce((a,c)=>a+S[c].length,0);
   $('dt').textContent='Backup & restore';
@@ -2862,6 +2929,7 @@ function act(d){
   if(d.zeo){openZeo();return}
   if(d.report){openReports();return}
   if(d.backup){openBackup();return}
+  if(d.protect){openProtect();return}
   if(d.meetset){openMeetSet();return}
   if(d.suggadm){openSuggAdmin();return}
   if(d.est){ui.estView=d.est;ui.q='';render();return}
