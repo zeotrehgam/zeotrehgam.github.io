@@ -396,6 +396,12 @@ FB.getGriev=async id=>{const s=await fs.collection('griev').doc(id).get();return
 FB.listenGriev=(cb,err)=>fs.collection('griev').onSnapshot(s=>cb(s.docs.map(d=>({...d.data(),id:d.id}))),err);
 FB.listenGrievOwn=(cb,err,email)=>fs.collection('griev').where('own','==',email).onSnapshot(s=>cb(s.docs.map(d=>({...d.data(),id:d.id}))),err);
 FB.updGriev=(id,ch)=>fs.collection('griev').doc(id).update(ch);
+/* ---- mail OTP for grievances: paste the Apps Script web app link (ends in /exec) between the quotes ---- */
+const OTP_URL='';
+FB.otpReady=()=>!!OTP_URL;
+FB.otp=async o=>{const token=await auth.currentUser.getIdToken();
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),45000);
+  try{const r=await fetch(OTP_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...o,token}),signal:c.signal});return await r.json()}finally{clearTimeout(t)}};
 FB.offEmail='';
 FB.getOfficer=async()=>{const s=await fs.doc('gofficer/current').get();const o=s.exists?s.data():null;FB.offEmail=o?String(o.email||'').toLowerCase():'';return o};
 FB.setOfficer=o=>fs.doc('gofficer/current').set(o);
@@ -939,13 +945,32 @@ function grievForm(){
   $('dbody').innerHTML=`<form id="gvf"><p class="help" style="margin-top:0">${esc(sname(sid))}</p>
    ${field({k:'gvname',l:'Name of teacher / staff member',t:'select',o:[['','Choose name…'],...staff.map(x=>[x.id,x.name+(x.desig?' · '+x.desig:'')])],req:1})}
    ${field({k:'gvmob',l:'Mobile number',t:'tel',req:1})}
+   ${field({k:'gvmail',l:'Email ID',t:'email',req:1})}
+   <div class="acts" style="margin:-4px 0 6px"><button type="button" id="gvsend">Send OTP</button></div>
+   <p class="help" id="gvomsg" role="status" style="min-height:1em">A 6-digit OTP will be sent to this email ID.</p>
+   ${field({k:'gvotp',l:'OTP from the email',t:'text',req:1})}
    ${field({k:'gvcat',l:'Grievance related to',t:'select',o:[['','Choose…'],...GCAT.map(c=>[c,c])],req:1})}
    ${field({k:'gvtext',l:'Your grievance',t:'textarea',req:1})}
    <p class="help" id="gvc" style="margin-top:-6px;text-align:right">0 / 1500</p>
    <p class="err" id="gverr"></p>
    <div class="acts"><button type="button" id="gvx">Back</button><button class="pri" id="gvs">Submit</button></div></form>`;
   const m=$('f_gvmob');m.inputMode='numeric';m.maxLength=16;m.placeholder='10-digit mobile number';
-  $('f_gvname').onchange=()=>{m.value=staff.find(x=>x.id===$('f_gvname').value)?.phone||''};
+  const ml=$('f_gvmail'),ot=$('f_gvotp'),sb=$('gvsend'),om=$('gvomsg');ml.autocomplete='email';ml.maxLength=120;ml.placeholder='name@example.com';
+  ot.inputMode='numeric';ot.maxLength=6;ot.autocomplete='one-time-code';ot.placeholder='6 digits';
+  const gid=grefNew();let sentTo='',ver=null,tick=null;const mailV=()=>ml.value.trim().toLowerCase();
+  const say=(t,bad)=>{om.textContent=t;om.style.color=bad?'var(--acc)':''};
+  const lock=n=>{clearInterval(tick);sb.disabled=true;const f=()=>{if(!sb.isConnected)return clearInterval(tick);if(n<=0){clearInterval(tick);sb.disabled=false;sb.textContent='Send OTP again';return}sb.textContent='Send again in '+n+' s';n--};f();tick=setInterval(f,1000)};
+  ml.oninput=()=>{if(sentTo&&mailV()!==sentTo){sentTo='';ver=null;ot.value='';clearInterval(tick);sb.disabled=false;sb.textContent='Send OTP';say('Email ID changed. Send a new OTP.')}};
+  sb.onclick=async()=>{const mail=mailV();
+    if(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/.test(mail)){say('Please enter a correct email ID.',1);return}
+    if(!(window.FB&&FB.ok&&FB.user)){say('Not connected. Check the internet and log in again.',1);return}
+    if(!FB.otpReady()){say('Email verification has not been set up yet. Please contact the zonal office.',1);return}
+    sb.disabled=true;ml.readOnly=true;sb.textContent='Sending…';say('');
+    try{const r=await FB.otp({action:'send',email:mail});ml.readOnly=false;
+      if(r.ok){sentTo=mail;ver=null;ot.value='';say('OTP sent to '+mail+'. It works for 10 minutes. Check the Spam folder too.');ot.focus();lock(60)}
+      else{say(r.error||'Could not send the OTP.',1);sb.disabled=false;sb.textContent='Send OTP'}}
+    catch(x){ml.readOnly=false;say('Could not send the OTP. Check the internet and try again.',1);sb.disabled=false;sb.textContent='Send OTP'}};
+  $('f_gvname').onchange=()=>{const w=staff.find(x=>x.id===$('f_gvname').value);m.value=w?.phone||'';ml.value=w?.email||'';ml.oninput()};
   const t=$('f_gvtext');t.maxLength=1500;t.style.height='130px';t.oninput=()=>$('gvc').textContent=t.value.length+' / 1500';
   $('gvx').onclick=grievSchool;
   $('gvf').onsubmit=async e=>{e.preventDefault();const v=k=>$('f_'+k).value.trim();const err=$('gverr');
@@ -955,7 +980,15 @@ function grievForm(){
     if(!v('gvcat')){err.textContent='Choose what the grievance is related to.';return}
     if(v('gvtext').length<10){err.textContent='Please describe the grievance (at least a few words).';return}
     if(!(window.FB&&FB.ok&&FB.user)){err.textContent='Not connected. Check the internet and log in again.';return}
-    const o={id:grefNew(),name:who.name,desig:who.desig||'',mobile:mob,cat:v('gvcat'),school:sname(sid),sid,own:FB.user.email,text:v('gvtext'),at:new Date().toISOString(),status:'Open'};
+    const mail=mailV();
+    if(!sentTo||mail!==sentTo){err.textContent='Please send the OTP to your email ID first.';return}
+    if(!ver&&!/^\d{6}$/.test(v('gvotp'))){err.textContent='Please enter the 6-digit OTP from the email.';return}
+    if(!ver){$('gvs').disabled=true;$('gvs').textContent='Checking OTP…';ml.readOnly=true;let r;
+      try{r=await FB.otp({action:'verify',email:mail,otp:v('gvotp'),id:gid})}catch(x){r={ok:false,error:'Could not check the OTP. Check the internet and try again.'}}
+      ml.readOnly=false;if(!r.ok){$('gvs').disabled=false;$('gvs').textContent='Submit';err.textContent=r.error||'The OTP is not correct.';return}
+      ver=r.proof}
+    err.textContent='';
+    const o={id:gid,name:who.name,desig:who.desig||'',mobile:mob,email:mail,proof:ver,cat:v('gvcat'),school:sname(sid),sid,own:FB.user.email,text:v('gvtext'),at:new Date().toISOString(),status:'Open'};
     $('gvs').disabled=true;$('gvs').textContent='Submitting…';
     try{await FB.addGriev(o)}catch(x){$('gvs').disabled=false;$('gvs').textContent='Submit';err.textContent=x&&x.code==='permission-denied'?'The database is not accepting grievances yet. The Firebase rules need updating.':'Could not submit. Check the internet and try again.';return}
     grievTotals();grievDone(o)};
@@ -983,7 +1016,7 @@ function gvListen(){
 function gvFill(){
   const box=$('gvlist');if(!box)return;if(gvErr){box.innerHTML=`<div class="empty">${esc(gvErr)}</div>`;return}
   const q=gvF.q.toLowerCase();
-  const L=GRV.filter(x=>(gvF.st==='all'||x.status===gvF.st)&&(gvF.cat==='all'||x.cat===gvF.cat)&&(!q||[x.id,x.name,x.mobile,x.school,x.place,x.text].join(' ').toLowerCase().includes(q))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  const L=GRV.filter(x=>(gvF.st==='all'||x.status===gvF.st)&&(gvF.cat==='all'||x.cat===gvF.cat)&&(!q||[x.id,x.name,x.mobile,x.email,x.school,x.place,x.text].join(' ').toLowerCase().includes(q))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   if($('gvcount'))$('gvcount').textContent=`${GRV.length} received · `+GST.map(([s])=>`${GRV.filter(x=>x.status===s).length} ${s.toLowerCase()}`).join(' · ');
   box.innerHTML=L.length?L.map(x=>`<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--panel)">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(x.name)}</b><div class="help" style="margin:2px 0 0">${esc([x.id,x.school,x.place].filter(Boolean).join(' · '))}</div></div>
@@ -993,6 +1026,7 @@ function gvFill(){
     ${x.reply?`<p style="margin:8px 0 0;font-size:14px;background:var(--bg);border-radius:10px;padding:8px 10px"><b>Reply:</b> ${esc(x.reply)}</p>`:''}
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><a href="tel:${esc(x.mobile)}" style="font-weight:700;text-decoration:none">📞 ${esc(x.mobile)}</a>
     <a href="https://wa.me/91${esc(x.mobile)}?text=${encodeURIComponent('Zonal Education Office Trehgam – your grievance '+x.id+': ')}" target="_blank" rel="noopener" style="font-weight:700;text-decoration:none;color:#1a9e4b">WhatsApp</a>
+    ${x.email?`<a href="mailto:${esc(x.email)}?subject=${encodeURIComponent('Your grievance '+x.id)}" style="font-weight:700;text-decoration:none;overflow-wrap:anywhere">✉ ${esc(x.email)}</a>`:''}
     <span class="help" style="margin:0">${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}</span><span style="flex:1"></span>
     <button data-gvu="${esc(x.id)}" style="font-size:13px;padding:6px 10px;border-radius:10px">Update</button></div></div>`).join('')
     :`<div class="empty">${GRV.length?'Nothing matches.':'No grievances received yet.'}</div>`;
@@ -1008,8 +1042,8 @@ function grievAdmin(){
    <div id="gvlist"></div><p class="err" id="gverr2"></p><div class="acts"><button class="pri" id="gvdl">Download list</button></div>`;
   $('gvfs').onchange=e=>{gvF.st=e.target.value;gvFill()};$('gvfc').onchange=e=>{gvF.cat=e.target.value;gvFill()};$('gvq').oninput=e=>{gvF.q=e.target.value;gvFill()};
   $('gvdl').onclick=async()=>{if(!GRV.length){$('gverr2').textContent='Nothing received yet.';return}
-    const rows=[...GRV].sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(x=>[x.id,new Date(x.at).toLocaleString('en-IN'),x.name,x.desig,x.mobile,x.cat,x.school,x.place,x.text,x.status,x.reply]);
-    try{await dls.save({filename:'Zone Trehgam - Grievances - '+today()+'.csv',data:toCsv(['Reference','Received on','Name','Designation','Mobile','Related to','School','Place','Grievance','Status','Reply'],rows)});toast('Downloaded')}catch(e){$('gverr2').textContent='Could not download.'}};
+    const rows=[...GRV].sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(x=>[x.id,new Date(x.at).toLocaleString('en-IN'),x.name,x.desig,x.mobile,x.email,x.cat,x.school,x.place,x.text,x.status,x.reply]);
+    try{await dls.save({filename:'Zone Trehgam - Grievances - '+today()+'.csv',data:toCsv(['Reference','Received on','Name','Designation','Mobile','Email','Related to','School','Place','Grievance','Status','Reply'],rows)});toast('Downloaded')}catch(e){$('gverr2').textContent='Could not download.'}};
   gvFill();openD();
 }
 /* ---------- grievance officer: own login, reads and replies only ---------- */
