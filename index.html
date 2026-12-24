@@ -396,12 +396,20 @@ FB.getGriev=async id=>{const s=await fs.collection('griev').doc(id).get();return
 FB.listenGriev=(cb,err)=>fs.collection('griev').onSnapshot(s=>cb(s.docs.map(d=>({...d.data(),id:d.id}))),err);
 FB.listenGrievOwn=(cb,err,email)=>fs.collection('griev').where('own','==',email).onSnapshot(s=>cb(s.docs.map(d=>({...d.data(),id:d.id}))),err);
 FB.updGriev=(id,ch)=>fs.collection('griev').doc(id).update(ch);
-/* ---- mail OTP for grievances: paste the Apps Script web app link (ends in /exec) between the quotes ---- */
-const OTP_URL='';
-FB.otpReady=()=>!!OTP_URL;
-FB.otp=async o=>{const token=await auth.currentUser.getIdToken();
-  const c=new AbortController(),t=setTimeout(()=>c.abort(),45000);
-  try{const r=await fetch(OTP_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...o,token}),signal:c.signal});return await r.json()}finally{clearTimeout(t)}};
+/* ---- email check for grievances: Firebase mails a link; the temporary login made for it is deleted afterwards ---- */
+let mvA=null;
+const mvAuth=()=>mvA||(mvA=firebase.initializeApp(CFG,'mailcheck').auth());
+const mvPw=m=>'ezt-mail-check:'+m;
+FB.mvUser=()=>new Promise(res=>{const a=mvAuth();const u=a.onAuthStateChanged(x=>{u();res(x)})});
+FB.mvSend=async mail=>{const a=mvAuth();let c;
+  try{c=await a.createUserWithEmailAndPassword(mail,mvPw(mail))}
+  catch(e){if(!e||e.code!=='auth/email-already-in-use')throw e;
+    try{const o=await a.signInWithEmailAndPassword(mail,mvPw(mail));await o.user.delete()} // left over from an unfinished form: always start unverified
+    catch(x){throw x&&/network|too-many/.test(x.code||'')?x:{code:'ezt/in-use'}}
+    c=await a.createUserWithEmailAndPassword(mail,mvPw(mail))}
+  await c.user.sendEmailVerification()};
+FB.mvCheck=async mail=>{const u=mvAuth().currentUser;if(!u||String(u.email).toLowerCase()!==mail)return false;await u.reload();return !!mvAuth().currentUser?.emailVerified};
+FB.mvEnd=async()=>{try{const u=mvAuth().currentUser;if(u)await u.delete()}catch(e){try{await mvAuth().signOut()}catch(x){}}};
 FB.offEmail='';
 FB.getOfficer=async()=>{const s=await fs.doc('gofficer/current').get();const o=s.exists?s.data():null;FB.offEmail=o?String(o.email||'').toLowerCase():'';return o};
 FB.setOfficer=o=>fs.doc('gofficer/current').set(o);
@@ -946,33 +954,38 @@ function grievForm(){
    ${field({k:'gvname',l:'Name of teacher / staff member',t:'select',o:[['','Choose name…'],...staff.map(x=>[x.id,x.name+(x.desig?' · '+x.desig:'')])],req:1})}
    ${field({k:'gvmob',l:'Mobile number',t:'tel',req:1})}
    ${field({k:'gvmail',l:'Email ID',t:'email',req:1})}
-   <div class="acts" style="margin:-4px 0 6px"><button type="button" id="gvsend">Send OTP</button></div>
-   <p class="help" id="gvomsg" role="status" style="min-height:1em">A 6-digit OTP will be sent to this email ID.</p>
-   ${field({k:'gvotp',l:'OTP from the email',t:'text',req:1})}
+   <div class="acts" style="margin:-4px 0 6px"><button type="button" id="gvsend">Verify email</button></div>
+   <p class="help" id="gvomsg" role="status" style="min-height:1em">We will send a link to this email ID. Open the mail and tap the link.</p>
    ${field({k:'gvcat',l:'Grievance related to',t:'select',o:[['','Choose…'],...GCAT.map(c=>[c,c])],req:1})}
    ${field({k:'gvtext',l:'Your grievance',t:'textarea',req:1})}
    <p class="help" id="gvc" style="margin-top:-6px;text-align:right">0 / 1500</p>
    <p class="err" id="gverr"></p>
    <div class="acts"><button type="button" id="gvx">Back</button><button class="pri" id="gvs">Submit</button></div></form>`;
   const m=$('f_gvmob');m.inputMode='numeric';m.maxLength=16;m.placeholder='10-digit mobile number';
-  const ml=$('f_gvmail'),ot=$('f_gvotp'),sb=$('gvsend'),om=$('gvomsg');ml.autocomplete='email';ml.maxLength=120;ml.placeholder='name@example.com';
-  ot.inputMode='numeric';ot.maxLength=6;ot.autocomplete='one-time-code';ot.placeholder='6 digits';
-  const gid=grefNew();let sentTo='',ver=null,tick=null;const mailV=()=>ml.value.trim().toLowerCase();
-  const say=(t,bad)=>{om.textContent=t;om.style.color=bad?'var(--acc)':''};
-  const lock=n=>{clearInterval(tick);sb.disabled=true;const f=()=>{if(!sb.isConnected)return clearInterval(tick);if(n<=0){clearInterval(tick);sb.disabled=false;sb.textContent='Send OTP again';return}sb.textContent='Send again in '+n+' s';n--};f();tick=setInterval(f,1000)};
-  ml.oninput=()=>{if(sentTo&&mailV()!==sentTo){sentTo='';ver=null;ot.value='';clearInterval(tick);sb.disabled=false;sb.textContent='Send OTP';say('Email ID changed. Send a new OTP.')}};
+  const ml=$('f_gvmail'),sb=$('gvsend'),om=$('gvomsg');ml.autocomplete='email';ml.maxLength=120;ml.placeholder='name@example.com';
+  let sentTo='',okFor='',tick=null,poll=null,busy=false;const mailV=()=>ml.value.trim().toLowerCase();
+  const DK='ezt-gvdraft',FK=['gvname','gvmob','gvmail','gvcat','gvtext'];
+  const keep=()=>{try{sessionStorage.setItem(DK,JSON.stringify({sid,sentTo,f:FK.map(k=>$('f_'+k).value)}))}catch(e){}};
+  const drop=()=>{try{sessionStorage.removeItem(DK)}catch(e){}};
+  const say=(t,c)=>{om.textContent=t;om.style.color=c||''};
+  const good=()=>{okFor=sentTo;clearInterval(poll);clearInterval(tick);sb.disabled=true;sb.textContent='✓ Email verified';say('This email ID is verified. You can submit now.','var(--ok)')};
+  const look=async loud=>{if(!sentTo||okFor===sentTo||busy)return;busy=true;const w=sentTo;try{if(await FB.mvCheck(w)){if(sentTo===w&&sb.isConnected)good()}else if(loud)say('Not verified yet. Open the mail sent to '+w+' and tap the link. Check the Spam folder too.','var(--acc)')}catch(x){if(loud)say('Could not check. Check the internet and try again.','var(--acc)')}finally{busy=false}};
+  const watch=()=>{clearInterval(poll);poll=setInterval(()=>{if(!sb.isConnected)return clearInterval(poll);if(!document.hidden)look()},4000)};
+  const lock=n=>{clearInterval(tick);sb.disabled=true;const f=()=>{if(!sb.isConnected)return clearInterval(tick);if(n<=0){clearInterval(tick);sb.disabled=false;sb.textContent='Send the link again';return}sb.textContent='Send again in '+n+' s';n--};f();tick=setInterval(f,1000)};
+  ml.oninput=()=>{if((sentTo||okFor)&&mailV()!==sentTo){sentTo=okFor='';clearInterval(tick);clearInterval(poll);sb.disabled=false;sb.textContent='Verify email';say('Email ID changed. Verify the new one.')}};
   sb.onclick=async()=>{const mail=mailV();
-    if(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/.test(mail)){say('Please enter a correct email ID.',1);return}
-    if(!(window.FB&&FB.ok&&FB.user)){say('Not connected. Check the internet and log in again.',1);return}
-    if(!FB.otpReady()){say('Email verification has not been set up yet. Please contact the zonal office.',1);return}
+    if(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[a-z]{2,}$/.test(mail)){say('Please enter a correct email ID.','var(--acc)');return}
+    if(!(window.FB&&FB.ok&&FB.user)){say('Not connected. Check the internet and log in again.','var(--acc)');return}
     sb.disabled=true;ml.readOnly=true;sb.textContent='Sending…';say('');
-    try{const r=await FB.otp({action:'send',email:mail});ml.readOnly=false;
-      if(r.ok){sentTo=mail;ver=null;ot.value='';say('OTP sent to '+mail+'. It works for 10 minutes. Check the Spam folder too.');ot.focus();lock(60)}
-      else{say(r.error||'Could not send the OTP.',1);sb.disabled=false;sb.textContent='Send OTP'}}
-    catch(x){ml.readOnly=false;say('Could not send the OTP. Check the internet and try again.',1);sb.disabled=false;sb.textContent='Send OTP'}};
+    try{await FB.mvSend(mail);ml.readOnly=false;sentTo=mail;okFor='';keep();say('Mail sent to '+mail+'. Open it, tap the link, then come back here. Check the Spam folder too.');lock(60);watch()}
+    catch(x){const c=x&&x.code;ml.readOnly=false;sb.disabled=false;sb.textContent='Verify email';
+      say(c==='ezt/in-use'?'This email ID is already used for a portal login. Please use another one.':c==='auth/too-many-requests'||c==='auth/quota-exceeded'?'Too many mails sent. Wait some time and try again.':c==='auth/invalid-email'?'This email address is not correct.':'Could not send the mail. Check the internet and try again.','var(--acc)')}};
   $('f_gvname').onchange=()=>{const w=staff.find(x=>x.id===$('f_gvname').value);m.value=w?.phone||'';ml.value=w?.email||'';ml.oninput()};
   const t=$('f_gvtext');t.maxLength=1500;t.style.height='130px';t.oninput=()=>$('gvc').textContent=t.value.length+' / 1500';
-  $('gvx').onclick=grievSchool;
+  $('gvx').onclick=()=>{clearInterval(poll);clearInterval(tick);drop();FB.mvEnd();grievSchool()};
+  try{const d=JSON.parse(sessionStorage.getItem(DK)||'null');if(d&&d.sid===sid&&d.sentTo){FK.forEach((k,i)=>$('f_'+k).value=d.f[i]||'');t.oninput(); // the phone may reload the page while the mail is open
+    FB.mvUser().then(u=>{if(!sb.isConnected||mailV()!==d.sentTo)return;if(u&&String(u.email).toLowerCase()===d.sentTo){sentTo=d.sentTo;say('Mail sent to '+sentTo+'. Open it and tap the link.');sb.textContent='Send the link again';watch();look()}})}}catch(e){}
+  $('gvf').oninput=()=>{if(sentTo)keep()};
   $('gvf').onsubmit=async e=>{e.preventDefault();const v=k=>$('f_'+k).value.trim();const err=$('gverr');
     const who=staff.find(x=>x.id===v('gvname'));const mob=v('gvmob').replace(/[\s-]/g,'').replace(/^(\+?91|0)(?=\d{10}$)/,'');
     if(!who){err.textContent='Choose the name.';return}
@@ -981,17 +994,13 @@ function grievForm(){
     if(v('gvtext').length<10){err.textContent='Please describe the grievance (at least a few words).';return}
     if(!(window.FB&&FB.ok&&FB.user)){err.textContent='Not connected. Check the internet and log in again.';return}
     const mail=mailV();
-    if(!sentTo||mail!==sentTo){err.textContent='Please send the OTP to your email ID first.';return}
-    if(!ver&&!/^\d{6}$/.test(v('gvotp'))){err.textContent='Please enter the 6-digit OTP from the email.';return}
-    if(!ver){$('gvs').disabled=true;$('gvs').textContent='Checking OTP…';ml.readOnly=true;let r;
-      try{r=await FB.otp({action:'verify',email:mail,otp:v('gvotp'),id:gid})}catch(x){r={ok:false,error:'Could not check the OTP. Check the internet and try again.'}}
-      ml.readOnly=false;if(!r.ok){$('gvs').disabled=false;$('gvs').textContent='Submit';err.textContent=r.error||'The OTP is not correct.';return}
-      ver=r.proof}
+    if(!sentTo||mail!==sentTo){err.textContent='Please verify your email ID first.';return}
+    if(okFor!==mail){$('gvs').disabled=true;await look(1);$('gvs').disabled=false;if(okFor!==mail){err.textContent='Your email ID is not verified yet.';return}}
     err.textContent='';
-    const o={id:gid,name:who.name,desig:who.desig||'',mobile:mob,email:mail,proof:ver,cat:v('gvcat'),school:sname(sid),sid,own:FB.user.email,text:v('gvtext'),at:new Date().toISOString(),status:'Open'};
+    const o={id:grefNew(),name:who.name,desig:who.desig||'',mobile:mob,email:mail,emailok:true,cat:v('gvcat'),school:sname(sid),sid,own:FB.user.email,text:v('gvtext'),at:new Date().toISOString(),status:'Open'};
     $('gvs').disabled=true;$('gvs').textContent='Submitting…';
     try{await FB.addGriev(o)}catch(x){$('gvs').disabled=false;$('gvs').textContent='Submit';err.textContent=x&&x.code==='permission-denied'?'The database is not accepting grievances yet. The Firebase rules need updating.':'Could not submit. Check the internet and try again.';return}
-    grievTotals();grievDone(o)};
+    drop();FB.mvEnd();grievTotals();grievDone(o)};
   openD();
 }
 function grievDone(o){
@@ -1026,7 +1035,7 @@ function gvFill(){
     ${x.reply?`<p style="margin:8px 0 0;font-size:14px;background:var(--bg);border-radius:10px;padding:8px 10px"><b>Reply:</b> ${esc(x.reply)}</p>`:''}
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><a href="tel:${esc(x.mobile)}" style="font-weight:700;text-decoration:none">📞 ${esc(x.mobile)}</a>
     <a href="https://wa.me/91${esc(x.mobile)}?text=${encodeURIComponent('Zonal Education Office Trehgam – your grievance '+x.id+': ')}" target="_blank" rel="noopener" style="font-weight:700;text-decoration:none;color:#1a9e4b">WhatsApp</a>
-    ${x.email?`<a href="mailto:${esc(x.email)}?subject=${encodeURIComponent('Your grievance '+x.id)}" style="font-weight:700;text-decoration:none;overflow-wrap:anywhere">✉ ${esc(x.email)}</a>`:''}
+    ${x.email?`<a href="mailto:${esc(x.email)}?subject=${encodeURIComponent('Your grievance '+x.id)}" style="font-weight:700;text-decoration:none;overflow-wrap:anywhere">✉ ${esc(x.email)}${x.emailok?' ✓':''}</a>`:''}
     <span class="help" style="margin:0">${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}</span><span style="flex:1"></span>
     <button data-gvu="${esc(x.id)}" style="font-size:13px;padding:6px 10px;border-radius:10px">Update</button></div></div>`).join('')
     :`<div class="empty">${GRV.length?'Nothing matches.':'No grievances received yet.'}</div>`;
