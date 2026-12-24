@@ -409,6 +409,11 @@ FB.mvSend=async mail=>{const a=mvAuth();let c;
     c=await a.createUserWithEmailAndPassword(mail,mvPw(mail))}
   await c.user.sendEmailVerification()};
 FB.mvCheck=async mail=>{const u=mvAuth().currentUser;if(!u||String(u.email).toLowerCase()!==mail)return false;await u.reload();return !!mvAuth().currentUser?.emailVerified};
+let mvF=null;
+FB.mvProof=async(id,mail)=>{ // the verified login itself writes this note; the database rules check it before accepting the grievance
+  const u=mvAuth().currentUser;await u.getIdToken(true);
+  if(!mvF){mvF=firebase.app('mailcheck').firestore();try{mvF.settings({experimentalForceLongPolling:true,merge:true})}catch(e){}}
+  try{await mvF.collection('mailok').doc(id).set({email:mail})}catch(e){if(!e||e.code!=='permission-denied')throw e}}; // refused only while the new rules are not published
 FB.mvEnd=async()=>{try{const u=mvAuth().currentUser;if(u)await u.delete()}catch(e){try{await mvAuth().signOut()}catch(x){}}};
 FB.offEmail='';
 FB.getOfficer=async()=>{const s=await fs.doc('gofficer/current').get();const o=s.exists?s.data():null;FB.offEmail=o?String(o.email||'').toLowerCase():'';return o};
@@ -999,7 +1004,7 @@ function grievForm(){
     err.textContent='';
     const o={id:grefNew(),name:who.name,desig:who.desig||'',mobile:mob,email:mail,emailok:true,cat:v('gvcat'),school:sname(sid),sid,own:FB.user.email,text:v('gvtext'),at:new Date().toISOString(),status:'Open'};
     $('gvs').disabled=true;$('gvs').textContent='Submitting…';
-    try{await FB.addGriev(o)}catch(x){$('gvs').disabled=false;$('gvs').textContent='Submit';err.textContent=x&&x.code==='permission-denied'?'The database is not accepting grievances yet. The Firebase rules need updating.':'Could not submit. Check the internet and try again.';return}
+    try{await FB.mvProof(o.id,mail);await FB.addGriev(o)}catch(x){$('gvs').disabled=false;$('gvs').textContent='Submit';err.textContent=x&&x.code==='permission-denied'?'The database did not accept this. Close and reopen the portal, verify the email again and submit. If it still fails, the Firebase rules need updating.':'Could not submit. Check the internet and try again.';return}
     drop();FB.mvEnd();grievTotals();grievDone(o)};
   openD();
 }
