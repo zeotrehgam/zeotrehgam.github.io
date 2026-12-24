@@ -77,6 +77,12 @@ main{padding-top:18px}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none}
 .chip{flex:none;border:1px solid var(--line);background:var(--panel);border-radius:999px;height:40px;padding:0 14px;font-size:14px;font-weight:500;white-space:nowrap}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ttsec{display:grid;grid-template-columns:repeat(2,1fr);gap:0 10px}
+.clsb{border:0;padding:0;margin:0 0 14px}
+.clsb legend{font-size:13px;color:var(--mute);font-weight:500;padding:0;margin-bottom:6px}
+.clsb>div{display:grid;grid-template-columns:repeat(3,1fr);gap:0 10px}
+.clsb label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+.clsb input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--acc)}
 .chip i{font-style:normal;opacity:.6;margin-left:4px}
 .search{width:100%;height:46px;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:0 14px;font-size:16px;margin-bottom:12px}
 .list{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
@@ -531,6 +537,11 @@ const S={accounts:[],mdm:[],schools:[],staff:[],config:[],files:[],info:[],infor
 let db=null,assets=null,ready=false;
 const CATS=[['PS','Primary'],['MS','Middle'],['HS','High'],['HSS','Higher Secondary']];
 const CLS={PS:['KG','1','2','3','4','5'],MS:['KG','1','2','3','4','5','6','7','8'],HS:['KG','1','2','3','4','5','6','7','8','9','10'],HSS:['6','7','8','9','10','11','12']};
+const ALLC=['KG','1','2','3','4','5','6','7','8','9','10','11','12'];
+const clsLbl=c=>c==='KG'?'KG':'Class '+c;
+const clsHas=(s,c)=>{const r=(s?.stu||{})[c];return !!r&&!!(num(r.b)||num(r.g))};
+// classes of one school: the ones it has chosen (or the usual ones for its type), plus any class that already has students
+const clsOf=s=>{const w=Array.isArray(s?.classes)&&s.classes.length?s.classes:CLS[s?.cat]||(s?.cat?CLS.HS:ALLC);return ALLC.filter(c=>w.includes(c)||clsHas(s,c))};
 const HEADS=['Salary','MDM Funds','Samagra Shiksha','Contingency','Scholarship','Other'];
 const OFFICE_DESIG=['Zonal Education Officer','Deputy ZEO','Head Assistant','Accounts Assistant','Senior Assistant','Junior Assistant','Computer Operator / DEO','Teacher (attached)','Orderly','Driver','Chowkidar'];
 const SECTIONS=['Establishment','Accounts','Salary / Pay bills','MDM','Samagra Shiksha','Scholarships','Academics / Exams','UDISE / Data','RTI / Grievances','Store','Diary / Dispatch','Court cases','Pension','General'];
@@ -712,10 +723,12 @@ schools:(item)=>isAdmin()&&!item?.id?[
  {k:'name',l:'Name of school',t:'text',req:1},
  {k:'cat',l:'School type',t:'select',o:[['','Choose…'],['PS','Primary'],['MS','Middle'],['HS','Secondary (High)'],['HSS','Higher Secondary']],req:1},
  {k:'udise',l:'UDISE code (school login ID)',t:'text',req:1},
+ {box:'clsbox'},
  {k:'head',l:'Name of HOI',t:'text',req:1}]:[
  {k:'name',l:'School name',t:'text',req:1},
  {k:'cat',l:'Sub-section',t:'select',o:[['','Choose…'],...CATS],req:1},
  ...(isAdmin()?[{k:'mgmt',l:'Government or Private',t:'select',o:MGO,req:1,d:'Govt'},{k:'udise',l:'UDISE code (school login ID)',t:'text',req:1}]:[]),
+ {box:'clsbox'},
  {k:'head',l:'Name of HOI',t:'text',req:1},
  {k:'phone',l:'Phone',t:'tel',half:1},
  {k:'email',l:'Email',t:'email',half:1},
@@ -762,6 +775,23 @@ const DISTS=['Kupwara','Baramulla','Bandipora','Srinagar','Ganderbal','Budgam','
 const dsg=x=>x.desigx?x.desigx+' (any other)':x.desig;
 const TITLES={accounts:'account entry',mdm:'MDM report',schools:'school',staff:'staff member'};
 const canDel=(col,item)=>isAdmin()||((col==='staff'||col==='mdm')&&!!item.school&&item.school===mySid());
+/* ---------- classes of the school: tick boxes in its basic details ---------- */
+let clsTouched=false;
+function clsBox(item){
+  clsTouched=false;const has=c=>clsHas(item,c);
+  const draw=()=>{const on=clsOf({...(item||{}),cat:$('f_cat').value});
+    $('clsbox').innerHTML=`<fieldset class="clsb"><legend>Classes in the school (tick all that apply)</legend><div>${ALLC.map(c=>`<label><input type="checkbox" data-cls="${c}" ${on.includes(c)?'checked':''} ${has(c)?'disabled':''}>${clsLbl(c)}</label>`).join('')}</div>${ALLC.some(has)?'<p class="help" style="margin:4px 0 0">Classes that already have students stay ticked.</p>':''}</fieldset>`;
+    $('clsbox').querySelectorAll('input').forEach(x=>x.onchange=()=>{clsTouched=true})};
+  draw();
+  // until the school ticks its own classes, the boxes follow the school type
+  $('f_cat').addEventListener('change',()=>{if(!clsTouched&&!(item?.classes||[]).length)draw()});
+}
+function clsRead(o){
+  if(!clsTouched)return '';
+  const on=[...$('clsbox').querySelectorAll('input:checked')].map(x=>x.dataset.cls);
+  if(!on.length)return 'Tick at least one class.';
+  o.classes=on;return '';
+}
 function openForm(col,item,back){
   if(!isAdmin()&&!(mySid()&&['staff','mdm','schools'].includes(col)&&(!item?.id||(col==='schools'?item.id===mySid():item.school===mySid()))))return;
   if((col==='staff'||col==='accounts')&&pvWait())return;
@@ -772,12 +802,14 @@ function openForm(col,item,back){
     if(col==='schools'){
       const u=String(o.udise||'').trim();
       if(u&&S.schools.some(x=>x.id!==o.id&&String(x.udise||'').trim()===u))return 'A school with this UDISE code is already added.';
+      const ce=clsRead(o);if(ce)return ce;
       if(o.name)o.pending=false;
     }
     if(col==='mdm'&&num(o.served)>num(o.enrolled))return 'Meals served can\'t be more than total students.';
     if(col==='staff'){const er=staffFix(o);if(er)return er;if(stBusy)return 'Please wait — the photo is still uploading.';if(stPh!==undefined){const old=item?.photo;o.photo=stPh;if(old&&old!==stPh){try{assets?.delete(old)?.catch?.(()=>{})}catch(e){}}}}
     save(col,o);toast('Saved');back?back():closeD()},
     !isNew&&canDel(col,item)?()=>confirmD('Delete this record?',`“${esc(item.name||item.head||sname(item.school))}” will be removed for everyone. This can't be undone.`,'Delete',()=>{remove(col,item.id);toast('Deleted');back?back():closeD()},()=>openForm(col,item,back)):null,back);
+  if(col==='schools')clsBox(item);
   if(col==='staff'){staffMore(item);staffPhotoUI(item)}
 }
 
@@ -1262,14 +1294,18 @@ function ttListen(sid){
 const tParse=v=>{const m=String(v||'').trim().toLowerCase().replace(/\s+/g,' ').match(/^(\d{1,2})(?:\s?[:.\-, ]\s?(\d{2})|(\d{2}))?\s?([ap])?\.?\s?(m)?\.?$/);if(!m)return '';let h=+m[1];const n=+(m[2]||m[3]||0),p=m[4];
   if(n>59||h>23||(p&&(h<1||h>12))||(m[5]&&!p))return '';if(p)h=h%12+(p==='p'?12:0);else if(h<7&&h>0)h+=12;return String(h).padStart(2,'0')+':'+String(n).padStart(2,'0')};
 const ttWhen=x=>t12(x.from)+' – '+t12(x.to);
-const ttCls=x=>(x.c==='KG'?'KG':'Class '+x.c)+(x.sec?' '+x.sec:'');
+// one entry can cover several classes taught together: x.cs=[{c,sec},…]; x.c and x.sec hold the first one
+const ttParts=x=>Array.isArray(x.cs)&&x.cs.length?x.cs:x.c?[{c:x.c,sec:x.sec||''}]:[];
+const ttFlat=L=>L.flatMap(x=>ttParts(x).map(p=>({...x,c:p.c,sec:p.sec||'',cs:null,all:ttParts(x)}))); // one line for each class
+const ttCls=x=>{let k=0;return ttParts(x).map(p=>(p.c==='KG'?'KG':(k++?'':'Class ')+p.c)+(p.sec?' '+p.sec:'')).join(' + ')};
+const ttWith=x=>{const o=(x.all||[]).filter(p=>p.c!==x.c||(p.sec||'')!==(x.sec||''));return o.length?'with '+ttCls({cs:o}):''};
 const ttSub=x=>x.st?x.st+(x.s?' · '+x.s:''):x.s;
 const ttList=()=>Object.entries(TT.e).map(([id,x])=>({...x,id})).sort((a,b)=>String(a.from).localeCompare(String(b.from))||String(a.to).localeCompare(String(b.to)));
 const ttWho=x=>{const p=S.staff.find(s=>s.id===x.t);return p&&p.school===TT.sid&&p.status!=='Retired'?p.name:''};
 const clsIx=c=>c==='KG'?0:Number(c);
 const ttClash=(x,L)=>{const h=(a,b)=>a.from<b.to&&b.from<a.to;const o=L.filter(y=>y.id!==x.id&&h(x,y));
-  const t=o.find(y=>y.t===x.t),c=o.find(y=>y.c===x.c&&(y.sec||'')===(x.sec||'')&&(!x.st||!y.st||x.st===y.st)&&y.t!==x.t);
-  return [t&&`This teacher already has ${ttCls(t)} (${ttSub(t)}) at ${ttWhen(t)}.`,c&&`${ttCls(c)} already has ${ttSub(c)} with ${ttWho(c)||c.tn} at ${ttWhen(c)}.`].filter(Boolean)};
+  const t=o.find(y=>y.t===x.t),f=ttFlat(o),cs=ttParts(x).map(q=>f.find(y=>y.c===q.c&&(y.sec||'')===(q.sec||'')&&(!x.st||!y.st||x.st===y.st)&&y.t!==x.t)).filter(Boolean);
+  return [t&&`This teacher already has ${ttCls(t)} (${ttSub(t)}) at ${ttWhen(t)}.`,...cs.map(c=>`${ttCls(c)} already has ${ttSub(c)} with ${ttWho(c)||c.tn} at ${ttWhen(c)}.`)].filter(Boolean)};
 function openTT(sid){
   if(!canEdit(sid))return;ttListen(sid);
   $('dt').textContent='Time table · '+sname(sid);
@@ -1279,12 +1315,13 @@ function openTT(sid){
   $('dbody').querySelectorAll('[data-ttv]').forEach(b=>b.onclick=()=>{ttV=b.dataset.ttv;ttFill()});ttFill();openD();
 }
 function ttGrid(L){ // rows = times, columns = classes
+  L=ttFlat(L);
   const cols=[...new Set(L.map(x=>x.c+'|'+(x.sec||'')+'|'+(x.st||'')))].sort((a,b)=>{const [c,p,q]=a.split('|'),[d,u,v]=b.split('|');return clsIx(c)-clsIx(d)||p.localeCompare(u)||q.localeCompare(v)});
   const rows=[...new Set(L.map(x=>x.from+'|'+x.to))].sort();
   return {head:['Time',...cols.map(k=>{const [c,sec,st]=k.split('|');return ttCls({c,sec})+(st?' '+st:'')})],
-    rows:rows.map(k=>{const [from,to]=k.split('|');return [ttWhen({from,to}),...cols.map(q=>L.filter(x=>x.from+'|'+x.to===k&&x.c+'|'+(x.sec||'')+'|'+(x.st||'')===q).map(x=>({s:x.s||x.st,t:ttWho(x)||x.tn+' (left)'})))]})};
+    rows:rows.map(k=>{const [from,to]=k.split('|');return [ttWhen({from,to}),...cols.map(q=>L.filter(x=>x.from+'|'+x.to===k&&x.c+'|'+(x.sec||'')+'|'+(x.st||'')===q).map(x=>({s:x.s||x.st,t:ttWho(x)||x.tn+' (left)',w:ttWith(x)})))]})};
 }
-const ttTable=g=>`<table class="ttg"><thead><tr>${g.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${g.rows.map(r=>`<tr><th>${esc(r[0])}</th>${r.slice(1).map(c=>`<td>${c.map(e=>`<div><b>${esc(e.s)}</b><br>${esc(e.t)}</div>`).join('')||'–'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const ttTable=g=>`<table class="ttg"><thead><tr>${g.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${g.rows.map(r=>`<tr><th>${esc(r[0])}</th>${r.slice(1).map(c=>`<td>${c.map(e=>`<div><b>${esc(e.s)}</b><br>${esc(e.t)}${e.w?`<br><small>${esc(e.w)}</small>`:''}</div>`).join('')||'–'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 function ttFill(){
   const bx=$('ttbox');if(!bx)return;$('dbody').querySelectorAll('[data-ttv]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ttv===ttV));
   if(TT.err){bx.innerHTML=`<div class="empty">${esc(TT.err)}</div>`;return}if(!TT.ready){bx.innerHTML='<div class="empty">Loading…</div>';return}
@@ -1292,8 +1329,8 @@ function ttFill(){
   if(!L.length){bx.innerHTML=empty('No classes added yet','Tap “Add class”. Choose the teacher, class and subject, then write the time.');return}
   const row=(x,a,b)=>`<button class="row" data-tte="${esc(x.id)}"><div class="m"><b>${esc(a)}</b><small>${esc(b)}</small></div><small style="white-space:nowrap;font-weight:600">${esc(ttWhen(x))}</small></button>`;
   if(ttV==='full')bx.innerHTML=`<div style="overflow-x:auto">${ttTable(ttGrid(L))}</div><p class="help" style="margin-top:8px">Slide sideways to see all classes. Tap <b>Print / PDF</b> for the full page.</p>`;
-  else if(ttV==='class'){const ks=[...new Set(L.map(ttCls))].sort((a,b)=>{const f=k=>L.find(x=>ttCls(x)===k);return clsIx(f(a).c)-clsIx(f(b).c)||a.localeCompare(b)});
-    bx.innerHTML=ks.map(k=>`<div class="sec">${esc(k)}</div><div class="list">${L.filter(x=>ttCls(x)===k).map(x=>row(x,ttSub(x),ttWho(x)||x.tn+' – no longer in this school')).join('')}</div>`).join('')}
+  else if(ttV==='class'){const F=ttFlat(L),ks=[...new Set(F.map(ttCls))].sort((a,b)=>{const f=k=>F.find(x=>ttCls(x)===k);return clsIx(f(a).c)-clsIx(f(b).c)||a.localeCompare(b)});
+    bx.innerHTML=ks.map(k=>`<div class="sec">${esc(k)}</div><div class="list">${F.filter(x=>ttCls(x)===k).map(x=>row(x,ttSub(x),[ttWho(x)||x.tn+' – no longer in this school',ttWith(x)].filter(Boolean).join(' · '))).join('')}</div>`).join('')}
   else{const none=staff.filter(p=>TEACH.concat('VT').includes(p.desig)&&!L.some(x=>x.t===p.id)).map(p=>p.name).sort();const gone=L.filter(x=>!ttWho(x));
     bx.innerHTML=(gone.length?`<div class="sec" style="color:var(--acc)">Teacher no longer in this school: give these to someone else</div><div class="list">${gone.map(x=>row(x,ttCls(x)+' · '+ttSub(x),x.tn)).join('')}</div>`:'')+
      staff.filter(p=>L.some(x=>x.t===p.id)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<div class="sec">${esc(p.name)}</div><div class="list">${L.filter(x=>x.t===p.id).map(x=>row(x,ttCls(x),ttSub(x))).join('')}</div>`).join('')+
@@ -1306,9 +1343,10 @@ function ttForm(sid,id,pre){
   const staff=S.staff.filter(x=>x.school===sid&&x.status!=='Retired').sort((a,b)=>a.name.localeCompare(b.name));
   $('dt').textContent=id?'Edit class':'Add class';
   if(!staff.length){$('dbody').innerHTML='<div class="empty">Add the teachers of this school first.</div><div class="acts"><button id="tfb">Back</button></div>';$('tfb').onclick=()=>openTT(sid);openD();return}
-  const cl=CLS[sc.cat]||CLS.HS,known=!x0.s||SUBJ.includes(x0.s);
+  const pk=new Map();ttParts(x0).forEach(q=>pk.set(q.c,[pk.get(q.c),q.sec].filter(Boolean).join(', ')));
+  const usual=clsOf(sc),cl=ALLC.filter(c=>usual.includes(c)||pk.has(c)),known=!x0.s||SUBJ.includes(x0.s);
   $('dbody').innerHTML=`<form id="ttf">${field({k:'ttt',l:'1. Teacher',t:'select',req:1,o:[['','Choose teacher…'],...staff.map(p=>[p.id,p.name+(p.desig?' · '+dsg(p):'')])]},staff.some(p=>p.id===x0.t)?x0.t:'')}
-   <div class="two">${field({k:'ttc',l:'2. Class',t:'select',req:1,o:[['','Choose…'],...cl.map(c=>[c,c==='KG'?'KG':'Class '+c])]},x0.c||'')}${field({k:'ttse',l:'Section (optional)',t:'text'},x0.sec||'')}</div>
+   <fieldset class="clsb"><legend>2. Class * (tick more than one if they are taught together)</legend><div>${cl.map(c=>`<label><input type="checkbox" data-ttc="${c}" ${pk.has(c)?'checked':''}>${clsLbl(c)}</label>`).join('')}</div></fieldset><div class="ttsec" id="ttsecs"></div>
    ${field({k:'ttst',l:'3. Stream',t:'select',o:[['','Choose…'],...STREAM.map(c=>[c,c])]},x0.st||'')}${field({k:'ttsn',l:'Subject name (optional), e.g. Physics',t:'text'},x0.st?x0.s:'')}
    ${field({k:'tts',l:'3. Subject',t:'select',o:[['','Choose…'],...SUBJ.map(c=>[c,c])]},x0.st?'':known?x0.s||'':'Any other')}${field({k:'ttx',l:'Write the subject *',t:'text'},!x0.st&&!known?x0.s:'')}
    <div class="two">${field({k:'ttfr',l:'4. Time from',t:'text',req:1},x0.from?t12(x0.from):'')}${field({k:'ttto',l:'Time to',t:'text',req:1},x0.to?t12(x0.to):'')}</div><p class="help" id="ttsee" role="status" style="margin-top:-4px;font-weight:600"></p>
@@ -1317,18 +1355,23 @@ function ttForm(sid,id,pre){
    ${id?'':'<div class="acts"><button type="button" id="tfn">Save and add next class</button></div>'}</form>`;
   $('f_ttfr').placeholder='e.g. 10:00';$('f_ttto').placeholder='e.g. 10:40';['f_ttfr','f_ttto'].forEach(k=>{$(k).autocomplete='off';$(k).maxLength=10});
   const tsee=()=>{const a=$('f_ttfr').value.trim(),b=$('f_ttto').value.trim(),f=tParse(a),t=tParse(b);$('ttsee').textContent=(a&&!f)||(b&&!t)?'Write the time like 10:00 or 1:20 pm':f&&t?ttWhen({from:f,to:t}):''};
-  $('f_ttse').maxLength=10;$('f_ttsn').maxLength=$('f_ttx').maxLength=40;
-  const hid=(k,h)=>$('f_'+k).closest('.f').hidden=h,sync=()=>{const h=isHS($('f_ttc').value);hid('ttst',!h);hid('ttsn',!h);hid('tts',h);hid('ttx',h||$('f_tts').value!=='Any other')};
-  $('f_ttc').onchange=$('f_tts').onchange=sync;sync();
+  $('f_ttsn').maxLength=$('f_ttx').maxLength=40;
+  const hid=(k,h)=>$('f_'+k).closest('.f').hidden=h,picked=()=>[...$('ttf').querySelectorAll('[data-ttc]:checked')].map(x=>x.dataset.ttc),allHS=()=>{const a=picked();return a.length>0&&a.every(isHS)},sync=()=>{const h=allHS();hid('ttst',!h);hid('ttsn',!h);hid('tts',h);hid('ttx',h||$('f_tts').value!=='Any other')};
+  const secs=()=>{$('ttsecs').innerHTML=picked().map(c=>`<label class="f"><span>${clsLbl(c)}: section (optional)</span><input data-ttse="${c}" maxlength="20" placeholder="e.g. A" value="${esc(pk.get(c)||'')}"></label>`).join('');
+    $('ttsecs').querySelectorAll('input').forEach(x=>x.oninput=()=>pk.set(x.dataset.ttse,x.value))};
+  $('ttf').querySelectorAll('[data-ttc]').forEach(x=>x.onchange=()=>{secs();sync()});$('f_tts').onchange=sync;secs();sync();
   let ask='',next=false;const lab=()=>{$('tfs').textContent=ask?'Save anyway':'Save'};$('ttf').oninput=()=>{ask='';lab();tsee()};tsee();
   $('tfb').onclick=()=>openTT(sid);if($('tfn'))$('tfn').onclick=()=>{next=true;$('ttf').requestSubmit()};
   if($('tfd'))$('tfd').onclick=()=>confirmD('Delete this class?',`${esc(ttCls(x0))} · ${esc(ttSub(x0))} will be removed from the time table.`,'Delete',async()=>{try{await FB.ttDel(sid,id);toast('Deleted')}catch(e){toast('Could not delete. Check the internet.')}openTT(sid)},()=>ttForm(sid,id));
-  $('ttf').onsubmit=async e=>{e.preventDefault();const nx=next;next=false;const v=k=>$('f_'+k).value.trim(),er=$('ttfe'),h=isHS(v('ttc')),p=staff.find(q=>q.id===v('ttt'));
-    if(!p){er.textContent='Choose the teacher.';return}if(h&&!v('ttst')){er.textContent='Choose the stream.';return}
+  $('ttf').onsubmit=async e=>{e.preventDefault();const nx=next;next=false;const v=k=>$('f_'+k).value.trim(),er=$('ttfe'),ch=picked(),h=allHS(),p=staff.find(q=>q.id===v('ttt'));
+    if(!p){er.textContent='Choose the teacher.';return}if(!ch.length){er.textContent='Tick at least one class.';return}
+    if(!h&&ch.some(isHS)){er.textContent='Class 11 and 12 use streams, so they can\'t be joined with lower classes. Add them separately.';return}
+    if(h&&!v('ttst')){er.textContent='Choose the stream.';return}
     const sub=h?v('ttsn'):v('tts')==='Any other'?v('ttx'):v('tts');if(!h&&!sub){er.textContent=v('tts')?'Write the subject.':'Choose the subject.';return}
     const fr=tParse(v('ttfr')),to=tParse(v('ttto'));if(!fr||!to){er.textContent='Write both times like 10:00 or 1:20 pm.';return}if(to<=fr){er.textContent='The “To” time must be after the “From” time.';return}
-    const o={t:p.id,tn:p.name,c:v('ttc'),sec:v('ttse').toUpperCase(),st:h?v('ttst'):'',s:sub,from:fr,to,at:new Date().toISOString()},eid=id||uid();
-    const w=ttClash({...o,id:eid},ttList()).join('\n');if(w&&ask!==w){ask=w;er.textContent=w+'\nChange it, or save anyway if this is correct (for example, two classes taught together).';lab();return}
+    const cs=ch.flatMap(c=>{const a=[...new Set(String(pk.get(c)||'').toUpperCase().split(/[,&+]/).map(z=>z.trim()).filter(Boolean))];return (a.length?a:['']).map(sec=>({c,sec}))}); // “A, B” means both sections together
+    const o={t:p.id,tn:p.name,c:cs[0].c,sec:cs[0].sec,...(cs.length>1?{cs}:{}),st:h?v('ttst'):'',s:sub,from:fr,to,at:new Date().toISOString()},eid=id||uid();
+    const w=ttClash({...o,id:eid},ttList()).join('\n');if(w&&ask!==w){ask=w;er.textContent=w+'\nChange it, or save anyway if this is correct. If this teacher takes these classes together, tick them all in one entry.';lab();return}
     $('tfs').disabled=true;er.textContent='';
     try{await FB.ttSet(sid,eid,o)}catch(z){$('tfs').disabled=false;er.textContent=z&&z.code==='permission-denied'?'Not allowed. The new Firebase rules may not be published yet.':'Could not save. Check the internet.';return}
     toast('Saved');nx?ttForm(sid,null,{t:o.t}):openTT(sid)};
@@ -1347,7 +1390,7 @@ function tTime(){$('dt').textContent='My time table';$('dbody').innerHTML='<div 
 function tTimeFill(){
   const bx=$('tmtt');if(!bx)return;if(TT.err){bx.innerHTML=`<div class="empty">${esc(TT.err)}</div>`;return}if(!TT.ready){bx.innerHTML='<div class="empty">Loading…</div>';return}
   const L=myTT();if(!L.length){bx.innerHTML=empty('No classes yet','Your school has not added your classes to the time table.');return}
-  bx.innerHTML=`<p class="help" style="margin-top:0">Monday to Saturday · ${L.length} class${L.length===1?'':'es'} a day</p><div class="list">${L.map(x=>`<div class="row"><div class="m"><b>${esc(ttCls(x))}</b><small>${esc(ttSub(x))}</small></div><small style="white-space:nowrap;font-weight:600">${esc(ttWhen(x))}</small></div>`).join('')}</div>`;
+  bx.innerHTML=`<p class="help" style="margin-top:0">Monday to Saturday · ${L.length} period${L.length===1?'':'s'} a day</p><div class="list">${L.map(x=>`<div class="row"><div class="m"><b>${esc(ttCls(x))}</b><small>${esc(ttSub(x))}</small></div><small style="white-space:nowrap;font-weight:600">${esc(ttWhen(x))}</small></div>`).join('')}</div>`;
 }
 function tAssign(){const L=addlOf(meT().rec);$('dt').textContent='Additional assignments';$('dbody').innerHTML=L.length?`<div class="list">${L.map(a=>`<div class="row"><div class="av">${svg('clipboard').replace('<svg','<svg width="20" height="20"')}</div><div class="m"><b>${esc(a)}</b></div></div>`).join('')}</div><p class="help" style="margin-top:12px">Given by your school.</p>`:empty('No additional assignment','Your school has not given you any additional assignment.');openD()}
 function vTeach(){
@@ -2045,7 +2088,7 @@ function officialCardH(x){
    ${boxH('Transfer history',(seeStaff(x)?hist:[]).map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join(''))}</div>`;
 }
 function schoolCardH(s){
-  const cover=s.photos?.[0];const st=s.stu||{};const cl=CLS[s.cat]||CLS.HS;let tb=0,tg=0;
+  const cover=s.photos?.[0];const st=s.stu||{};const cl=clsOf(s);let tb=0,tg=0;
   const srows=cl.map(c=>{const r=st[c]||{};tb+=num(r.b);tg+=num(r.g);return num(r.b)||num(r.g)?`<tr><td>${c==='KG'?'KG':'Class '+c}</td><td>${num(r.b)}</td><td>${num(r.g)}</td><td>${num(r.b)+num(r.g)}</td></tr>`:''}).join('');
   const staff=S.staff.filter(x=>x.school===s.id).sort((a,c)=>TEACH.indexOf(a.desig)-TEACH.indexOf(c.desig)||String(a.name).localeCompare(String(c.name)));
   const d=s.bld||{};const bh=BLD.filter(f=>d[f.k]!==undefined&&d[f.k]!=='');
@@ -2111,7 +2154,7 @@ function stuList(sid,back){
   if($('stb'))$('stb').onclick=back;openD();
 }
 function stuForm(sid,x,back){
-  const s=school(sid);const cl=(CLS[s.cat]||STUC).map(c=>[c,clsN(c)]);let busy=false;
+  const s=school(sid);const cl=clsOf(s).map(c=>[c,clsN(c)]);let busy=false;
   formD(x?'Edit student':'Add student',[{h:'School',i:'schools',c:'#c8371e'},{box:'stsch'},
     {h:'Student details',i:'students',c:'#2f8a4a'},
     {k:'name',l:'Name of student',t:'text',req:1},{k:'fa',l:'Name of guardian',t:'text',req:1},
@@ -2672,13 +2715,13 @@ function openSchool(id,sub='profile'){
   let b='';
   if(sub==='profile'){
     const cover=s.photos?.[0];
-    const kv=[['Type',mgName(s)+' school'],['Sub-section',catName(s.cat)+' School'],['School ID',s.sid],['UDISE code',s.udise],['Head',s.head],['Phone',s.phone],['Email',s.email],['Location',s.village],['Established',s.est],['Medium',s.medium],['Students',studs(s)],['Staff posted',S.staff.filter(x=>x.school===id).length]];
+    const kv=[['Type',mgName(s)+' school'],['Sub-section',catName(s.cat)+' School'],['School ID',s.sid],['UDISE code',s.udise],['Head',s.head],['Phone',s.phone],['Email',s.email],['Location',s.village],['Established',s.est],['Medium',s.medium],['Classes',clsOf(s).map(c=>c==='KG'?c:c+(['th','st','nd','rd'][+c]||'th')).join(', ')],['Students',studs(s)],['Staff posted',S.staff.filter(x=>x.school===id).length]];
     b=`${cover?`<div class="hero"><img src="${blob(cover.id)}" alt=""></div>`:''}<dl class="kv">${kv.filter(([,v])=>v!==undefined&&v!=='').map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     ${ed?`<div class="acts" style="margin-top:16px"><button class="pri" id="sedit">Edit profile</button></div>`:''}
     ${isAdmin()?`<div class="box"><h4>School login</h4><p class="help" style="margin:0 0 10px">Login ID <span class="badge">${esc(loginId(s))}</span>${s.udise?'':' (add a UDISE code to use it as the login ID)'} · PIN ${hasPin(s)?'is set':'<b style="color:var(--acc)">not set yet</b>'}</p><div class="acts"><button id="spin">${s.cred?'Reset PIN':'Create PIN'}</button></div></div>`:''}`;
   }
   if(sub==='students'){
-    const st=s.stu||{};const cl=CLS[s.cat]||CLS.HS;let tb=0,tg=0;
+    const st=s.stu||{};const cl=clsOf(s);let tb=0,tg=0;
     const rows=cl.map(c=>{const r=st[c]||{};tb+=num(r.b);tg+=num(r.g);return `<tr><td>${c==='KG'?'KG':'Class '+c}</td><td>${num(r.b)||''}</td><td>${num(r.g)||''}</td><td>${num(r.b)+num(r.g)||''}</td></tr>`}).join('');
     b=`<table class="t"><thead><tr><th>Class</th><th>Boys</th><th>Girls</th><th>Total</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Total</td><td>${tb}</td><td>${tg}</td><td>${tb+tg}</td></tr></tfoot></table>
     <dl class="kv" style="margin-top:14px">${[['CWSN students',s.cwsn],['SC / ST students',s.scst],['Updated',s.stuDate&&fdate(s.stuDate)]].filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
@@ -2725,7 +2768,7 @@ function openSchool(id,sub='profile'){
   openD();
 }
 function studentForm(id){
-  const s=school(id);const st=s.stu||{};const cl=CLS[s.cat]||CLS.HS;
+  const s=school(id);const st=s.stu||{};const cl=clsOf(s);
   $('dt').textContent='Students · '+s.name;
   $('dbody').innerHTML=`<form id="frm"><div class="grid3 h"><span>Class</span><span>Boys</span><span>Girls</span></div>
   ${cl.map(c=>`<div class="grid3"><b>${c==='KG'?'KG':'Class '+c}</b><input id="b_${c}" inputmode="numeric" type="number" min="0" aria-label="Class ${c} boys" value="${esc(st[c]?.b??'')}"><input id="g_${c}" inputmode="numeric" type="number" min="0" aria-label="Class ${c} girls" value="${esc(st[c]?.g??'')}"></div>`).join('')}
@@ -3002,9 +3045,9 @@ const REP={
  students:{t:'Students (one row per school)',g:[[2,'Sub-section']],sumFrom:3,f:['mg','cat','school'],cols:()=>['School','UDISE','Sub-section',...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[`${c==='KG'?'KG':'Class '+c} boys`,`${c==='KG'?'KG':'Class '+c} girls`]),'Total boys','Total girls','Total','CWSN','SC/ST'],
   rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&mgOk(s,o)&&(o.school==='all'||s.id===o.school)).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const st=s.stu||{};return [s.name,s.udise,catName(s.cat),...['KG','1','2','3','4','5','6','7','8','9','10','11','12'].flatMap(c=>[st[c]?.b??'',st[c]?.g??'']),num(s.boys),num(s.girls),studs(s),s.cwsn,s.scst]})},
  studcls:{t:'Students (class-wise under each school)',g:[[0,'School'],[2,'Sub-section'],[3,'Class']],sum:[4,5,6],f:['mg','cat','school'],cols:['School','UDISE','Sub-section','Class','Boys','Girls','Total'],
-  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&mgOk(s,o)&&(o.school==='all'||s.id===o.school)).sort((a,b)=>a.name.localeCompare(b.name)).flatMap(s=>{const st=s.stu||{};return (CLS[s.cat]||CLS.HS).filter(c=>st[c]&&(num(st[c].b)||num(st[c].g))).map(c=>[s.name,s.udise,catName(s.cat),c==='KG'?'KG':'Class '+c,num(st[c].b),num(st[c].g),num(st[c].b)+num(st[c].g)])})},
+  rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&mgOk(s,o)&&(o.school==='all'||s.id===o.school)).sort((a,b)=>a.name.localeCompare(b.name)).flatMap(s=>{const st=s.stu||{};return clsOf(s).filter(c=>st[c]&&(num(st[c].b)||num(st[c].g))).map(c=>[s.name,s.udise,catName(s.cat),c==='KG'?'KG':'Class '+c,num(st[c].b),num(st[c].g),num(st[c].b)+num(st[c].g)])})},
  studzone:{t:'Students (zone total for each class)',g:[[0,'Sub-section']],sum:[2,3,4],f:['mg','cat'],cols:['Sub-section','Class','Boys','Girls','Total','Schools'],
-  rows:o=>{const out=[];CATS.filter(([c])=>o.cat==='all'||o.cat===c).forEach(([c,n])=>{const sc=S.schools.filter(s=>s.cat===c&&mgOk(s,o));(CLS[c]||[]).forEach(k=>{let b=0,g=0,m=0;sc.forEach(s=>{const r=(s.stu||{})[k];if(r&&(num(r.b)||num(r.g))){b+=num(r.b);g+=num(r.g);m++}});if(b||g)out.push([n,k==='KG'?'KG':'Class '+k,b,g,b+g,m])})});return out}},
+  rows:o=>{const out=[];CATS.filter(([c])=>o.cat==='all'||o.cat===c).forEach(([c,n])=>{const sc=S.schools.filter(s=>s.cat===c&&mgOk(s,o));ALLC.forEach(k=>{let b=0,g=0,m=0;sc.forEach(s=>{const r=(s.stu||{})[k];if(r&&(num(r.b)||num(r.g))){b+=num(r.b);g+=num(r.g);m++}});if(b||g)out.push([n,k==='KG'?'KG':'Class '+k,b,g,b+g,m])})});return out}},
  results:{t:'Results',g:[[0,'School'],[4,'Class'],[3,'Year']],sum:[5,6],f:['mg','cat','school','year'],cols:['School','UDISE','Sub-section','Year','Class','Appeared','Passed','Pass %','Distinctions','First division','Topper','Topper %'],
   rows:o=>S.schools.filter(s=>(o.cat==='all'||s.cat===o.cat)&&mgOk(s,o)&&(o.school==='all'||s.id===o.school)).flatMap(s=>(s.res||[]).filter(r=>!o.year||String(r.year)===String(o.year)).map(r=>[s.name,s.udise,catName(s.cat),r.year,r.cls,num(r.appeared),num(r.passed),num(r.appeared)?Math.round(num(r.passed)/num(r.appeared)*100):'',r.dist,r.first,r.topper,r.tpct]))},
  mdm:{t:'MDM reports',g:[[1,'School'],[0,'Date'],[3,'Sub-section']],sum:[4,5],f:['mg','cat','school','month'],cols:['Date','School','UDISE','Sub-section','Total students','Total students meals served','% served'],
