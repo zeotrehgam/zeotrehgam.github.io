@@ -1296,10 +1296,11 @@ const tParse=v=>{const m=String(v||'').trim().toLowerCase().replace(/\s+/g,' ').
 const ttWhen=x=>t12(x.from)+' – '+t12(x.to);
 // one entry can cover several classes taught together: x.cs=[{c,sec},…]; x.c and x.sec hold the first one
 const ttParts=x=>Array.isArray(x.cs)&&x.cs.length?x.cs:x.c?[{c:x.c,sec:x.sec||''}]:[];
-const ttFlat=L=>L.flatMap(x=>ttParts(x).map(p=>({...x,c:p.c,sec:p.sec||'',cs:null,all:ttParts(x)}))); // one line for each class
+const ttFlat=L=>L.flatMap(x=>ttParts(x).map(p=>({...x,c:p.c,sec:p.sec||'',s:p.s||x.s,cs:null,all:ttParts(x)}))); // one line for each class, with its own subject
 const ttCls=x=>{let k=0;return ttParts(x).map(p=>(p.c==='KG'?'KG':(k++?'':'Class ')+p.c)+(p.sec?' '+p.sec:'')).join(' + ')};
 const ttWith=x=>{const o=(x.all||[]).filter(p=>p.c!==x.c||(p.sec||'')!==(x.sec||''));return o.length?'with '+ttCls({cs:o}):''};
-const ttSub=x=>x.st?x.st+(x.s?' · '+x.s:''):x.s;
+const ttSubs=x=>{const P=ttParts(x);return P.length>1&&P.some(p=>p.s)&&new Set(P.map(p=>p.s||x.s)).size>1?P:null};
+const ttSub=x=>{const P=ttSubs(x);if(P){const seen=new Set();return P.filter(p=>{const k=p.c+'|'+(p.s||x.s);if(seen.has(k))return false;seen.add(k);return true}).map(p=>(p.s||x.s)+' ('+(p.c==='KG'?'KG':p.c)+')').join(' · ')}return x.st?x.st+(x.s?' · '+x.s:''):x.s};
 const ttList=()=>Object.entries(TT.e).map(([id,x])=>({...x,id})).sort((a,b)=>String(a.from).localeCompare(String(b.from))||String(a.to).localeCompare(String(b.to)));
 const ttWho=x=>{const p=S.staff.find(s=>s.id===x.t);return p&&p.school===TT.sid&&p.status!=='Retired'?p.name:''};
 const clsIx=c=>c==='KG'?0:Number(c);
@@ -1348,7 +1349,8 @@ function ttForm(sid,id,pre){
   $('dbody').innerHTML=`<form id="ttf">${field({k:'ttt',l:'1. Teacher',t:'select',req:1,o:[['','Choose teacher…'],...staff.map(p=>[p.id,p.name+(p.desig?' · '+dsg(p):'')])]},staff.some(p=>p.id===x0.t)?x0.t:'')}
    <fieldset class="clsb"><legend>2. Class * (tick more than one if they are taught together)</legend><div>${cl.map(c=>`<label><input type="checkbox" data-ttc="${c}" ${pk.has(c)?'checked':''}>${clsLbl(c)}</label>`).join('')}</div></fieldset><div class="ttsec" id="ttsecs"></div>
    ${field({k:'ttst',l:'3. Stream',t:'select',o:[['','Choose…'],...STREAM.map(c=>[c,c])]},x0.st||'')}${field({k:'ttsn',l:'Subject name (optional), e.g. Physics',t:'text'},x0.st?x0.s:'')}
-   ${field({k:'tts',l:'3. Subject',t:'select',o:[['','Choose…'],...SUBJ.map(c=>[c,c])]},x0.st?'':known?x0.s||'':'Any other')}${field({k:'ttx',l:'Write the subject *',t:'text'},!x0.st&&!known?x0.s:'')}
+   <label id="ttdw" style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;margin-bottom:6px"><input type="checkbox" id="ttdiff" style="width:20px;height:20px;accent-color:var(--acc)" ${ttSubs(x0)?'checked':''}>A different subject for each class</label>
+   ${field({k:'tts',l:'3. Subject',t:'select',o:[['','Choose…'],...SUBJ.map(c=>[c,c])]},x0.st?'':known?x0.s||'':'Any other')}${field({k:'ttx',l:'Write the subject *',t:'text'},!x0.st&&!known?x0.s:'')}<div id="ttpsub"></div>
    <div class="two">${field({k:'ttfr',l:'4. Time from',t:'text',req:1},x0.from?t12(x0.from):'')}${field({k:'ttto',l:'Time to',t:'text',req:1},x0.to?t12(x0.to):'')}</div><p class="help" id="ttsee" role="status" style="margin-top:-4px;font-weight:600"></p>
    <p class="help">This applies to all days, Monday to Saturday.</p>
    <p class="err" id="ttfe" style="white-space:pre-line"></p><div class="acts">${id?'<button type="button" class="dan" id="tfd">Delete</button>':''}<button type="button" id="tfb">Back</button><button class="pri" id="tfs">Save</button></div>
@@ -1356,7 +1358,14 @@ function ttForm(sid,id,pre){
   $('f_ttfr').placeholder='e.g. 10:00';$('f_ttto').placeholder='e.g. 10:40';['f_ttfr','f_ttto'].forEach(k=>{$(k).autocomplete='off';$(k).maxLength=10});
   const tsee=()=>{const a=$('f_ttfr').value.trim(),b=$('f_ttto').value.trim(),f=tParse(a),t=tParse(b);$('ttsee').textContent=(a&&!f)||(b&&!t)?'Write the time like 10:00 or 1:20 pm':f&&t?ttWhen({from:f,to:t}):''};
   $('f_ttsn').maxLength=$('f_ttx').maxLength=40;
-  const hid=(k,h)=>$('f_'+k).closest('.f').hidden=h,picked=()=>[...$('ttf').querySelectorAll('[data-ttc]:checked')].map(x=>x.dataset.ttc),allHS=()=>{const a=picked();return a.length>0&&a.every(isHS)},sync=()=>{const h=allHS();hid('ttst',!h);hid('ttsn',!h);hid('tts',h);hid('ttx',h||$('f_tts').value!=='Any other')};
+  const ps=new Map();ttParts(x0).forEach(q=>{if(q.s&&!ps.has(q.c))ps.set(q.c,q.s)});
+  const hid=(k,h)=>$('f_'+k).closest('.f').hidden=h,picked=()=>[...$('ttf').querySelectorAll('[data-ttc]:checked')].map(x=>x.dataset.ttc),allHS=()=>{const a=picked();return a.length>0&&a.every(isHS)},
+   diff=()=>!allHS()&&picked().length>1&&$('ttdiff').checked,
+   psub=()=>{const on=diff();$('ttpsub').innerHTML=on?picked().map(c=>{const v=ps.get(c)||'',kn=!v||SUBJ.includes(v);return `<div class="two"><label class="f"><span>${clsLbl(c)}: subject *</span><select data-tps="${c}"><option value="">Choose…</option>${SUBJ.map(z=>`<option ${(kn?v:'Any other')===z?'selected':''}>${esc(z)}</option>`).join('')}</select></label><label class="f" ${kn&&v!=='Any other'?'hidden':''}><span>Write the subject *</span><input data-tpx="${c}" maxlength="40" value="${kn?'':esc(v)}"></label></div>`}).join(''):'';
+     $('ttpsub').querySelectorAll('[data-tps]').forEach(x=>x.onchange=()=>{const c=x.dataset.tps;ps.set(c,x.value==='Any other'?($('ttpsub').querySelector(`[data-tpx="${c}"]`).value||''):x.value);x.closest('.two').querySelector('[data-tpx]').closest('.f').hidden=x.value!=='Any other'});
+     $('ttpsub').querySelectorAll('[data-tpx]').forEach(x=>x.oninput=()=>ps.set(x.dataset.tpx,x.value))},
+   sync=()=>{const h=allHS(),m=!h&&picked().length>1;$('ttdw').hidden=!m;const d=diff();hid('ttst',!h);hid('ttsn',!h);hid('tts',h||d);hid('ttx',h||d||$('f_tts').value!=='Any other');psub()};
+  $('ttdiff').onchange=sync;
   const secs=()=>{$('ttsecs').innerHTML=picked().map(c=>`<label class="f"><span>${clsLbl(c)}: section (optional)</span><input data-ttse="${c}" maxlength="20" placeholder="e.g. A" value="${esc(pk.get(c)||'')}"></label>`).join('');
     $('ttsecs').querySelectorAll('input').forEach(x=>x.oninput=()=>pk.set(x.dataset.ttse,x.value))};
   $('ttf').querySelectorAll('[data-ttc]').forEach(x=>x.onchange=()=>{secs();sync()});$('f_tts').onchange=sync;secs();sync();
@@ -1367,9 +1376,11 @@ function ttForm(sid,id,pre){
     if(!p){er.textContent='Choose the teacher.';return}if(!ch.length){er.textContent='Tick at least one class.';return}
     if(!h&&ch.some(isHS)){er.textContent='Class 11 and 12 use streams, so they can\'t be joined with lower classes. Add them separately.';return}
     if(h&&!v('ttst')){er.textContent='Choose the stream.';return}
-    const sub=h?v('ttsn'):v('tts')==='Any other'?v('ttx'):v('tts');if(!h&&!sub){er.textContent=v('tts')?'Write the subject.':'Choose the subject.';return}
+    const dif=diff();const sOf=c=>{const z=$('ttpsub').querySelector(`[data-tps="${c}"]`);if(!z)return '';return z.value==='Any other'?$('ttpsub').querySelector(`[data-tpx="${c}"]`).value.trim():z.value};
+    if(dif){const miss=ch.find(c=>!sOf(c));if(miss){er.textContent='Choose the subject for '+clsLbl(miss)+'.';return}}
+    const sub=dif?[...new Set(ch.map(sOf))].join(' / '):h?v('ttsn'):v('tts')==='Any other'?v('ttx'):v('tts');if(!h&&!sub){er.textContent=v('tts')?'Write the subject.':'Choose the subject.';return}
     const fr=tParse(v('ttfr')),to=tParse(v('ttto'));if(!fr||!to){er.textContent='Write both times like 10:00 or 1:20 pm.';return}if(to<=fr){er.textContent='The “To” time must be after the “From” time.';return}
-    const cs=ch.flatMap(c=>{const a=[...new Set(String(pk.get(c)||'').toUpperCase().split(/[,&+]/).map(z=>z.trim()).filter(Boolean))];return (a.length?a:['']).map(sec=>({c,sec}))}); // “A, B” means both sections together
+    const cs=ch.flatMap(c=>{const a=[...new Set(String(pk.get(c)||'').toUpperCase().split(/[,&+]/).map(z=>z.trim()).filter(Boolean))];return (a.length?a:['']).map(sec=>dif?{c,sec,s:sOf(c)}:{c,sec})}); // “A, B” means both sections together
     const o={t:p.id,tn:p.name,c:cs[0].c,sec:cs[0].sec,...(cs.length>1?{cs}:{}),st:h?v('ttst'):'',s:sub,from:fr,to,at:new Date().toISOString()},eid=id||uid();
     const w=ttClash({...o,id:eid},ttList()).join('\n');if(w&&ask!==w){ask=w;er.textContent=w+'\nChange it, or save anyway if this is correct. If this teacher takes these classes together, tick them all in one entry.';lab();return}
     $('tfs').disabled=true;er.textContent='';
