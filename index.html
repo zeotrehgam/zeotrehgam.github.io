@@ -247,7 +247,7 @@ form:has(.fs) .f input:focus,form:has(.fs) .f select:focus{border-color:var(--ac
 .po .help{font-weight:600;color:var(--ok)}
 .sumc{border-radius:16px;padding:10px 14px;margin:-4px 0 12px}.sumc h2{font-size:19px;line-height:1.2}.sumc p{margin:0}
 .sumc .nums{margin-top:8px;padding-top:8px}.sumc .nums b{font-size:18px}.sumc .nums span{font-size:12px}
-.lgr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.lgr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .lgr button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;border:0;border-radius:12px;background:var(--c);color:#fff;padding:4px;text-align:left}
 .lgr svg{width:20px;height:20px;flex:none}.lgr span{font-size:14px;font-weight:700;line-height:1.1}.lgr small{display:block;font-size:12px;font-weight:500}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
@@ -358,17 +358,23 @@ function route(col,item){
   if(SCHOOL_COLS.includes(col)&&item.school)return ['sd/'+item.school,col];
   return [(col==='accounts'?'zp/':'ad/')+col+'_'+hash(item.id),'i'];
 }
+const tRec=o=>{const {tlog,...x}=o;return clean(x)};
 async function setItem(col,id,item){
   item=clean({...item,id});const [path,field]=route(col,item);const old=loc[col+'/'+id];
   const b=fs.batch();
-  if(col==='staff'){if(!FB.privReady)throw {code:'ezt/not-ready'};const x=split(item);item=x.pub;const to=path.startsWith('sd/')?'sp/'+path.slice(3):'zp/'+path.slice(3),was=ploc[id];
+  if(col==='staff'){if(!FB.privReady)throw {code:'ezt/not-ready'};
+    const o0=(store.staff&&store.staff[id])||{},tm=o0.tlog,ti=o0.tlid; // a teacher login goes with this record: keep its copy the same
+    delete item.tlog;delete item.tlid;
+    if(tm&&item.school){item.tlog=tm;if(ti)item.tlid=ti;b.set(fs.doc('tl/'+tm),{sid:item.school,id,rec:tRec(item)},{mergeFields:[FP('sid'),FP('id'),FP('rec')]});if(ti)b.set(fs.doc('tid/'+ti),{sid:item.school},{mergeFields:[FP('sid')]})}
+    else if(tm){b.delete(fs.doc('tl/'+tm));if(ti)b.delete(fs.doc('tid/'+ti))}
+    const x=split(item);item=x.pub;const to=path.startsWith('sd/')?'sp/'+path.slice(3):'zp/'+path.slice(3),was=ploc[id];
     b.set(fs.doc(to),{p:{[id]:x.priv}},{mergeFields:[FP('p',id)]});if(was&&was!==to)b.update(fs.doc(was),FP('p',id),DEL())}
   b.set(fs.doc(path),{[field]:{[id]:item}},{mergeFields:[FP(field,id)]});
   if(old&&old[0]!==path)b.update(fs.doc(old[0]),FP(old[1],id),DEL());
   await b.commit();
 }
 async function delItem(col,id){const old=loc[col+'/'+id];if(!old)return;
-  const b=fs.batch();b.update(fs.doc(old[0]),FP(old[1],id),DEL());if(col==='staff'&&ploc[id])b.update(fs.doc(ploc[id]),FP('p',id),DEL());await b.commit()}
+  const b=fs.batch();b.update(fs.doc(old[0]),FP(old[1],id),DEL());if(col==='staff'){if(ploc[id])b.update(fs.doc(ploc[id]),FP('p',id),DEL());const o0=(store.staff&&store.staff[id])||{};if(o0.tlog)b.delete(fs.doc('tl/'+o0.tlog));if(o0.tlid)b.delete(fs.doc('tid/'+o0.tlid))}await b.commit()}
 const db={
   collection(c){return {
     onSnapshot(cb,err){(subs[c]=subs[c]||[]).push(cb);start();if(gotAd&&gotSd)setTimeout(()=>cb(snapOf(c)),0);return ()=>{subs[c]=subs[c].filter(x=>x!==cb)}},
@@ -462,6 +468,24 @@ FB.mvProof=async(id,mail)=>{ // the verified login itself writes this note; the 
   if(!mvF){mvF=firebase.app('mailcheck').firestore();try{mvF.settings({experimentalForceLongPolling:true,merge:true})}catch(e){}}
   try{await mvF.collection('mailok').doc(id).set({email:mail})}catch(e){if(!e||e.code!=='permission-denied')throw e}}; // refused only while the new rules are not published
 FB.mvEnd=async()=>{try{const u=mvAuth().currentUser;if(u)await u.delete()}catch(e){try{await mvAuth().signOut()}catch(x){}}};
+/* ---- teacher login: the school makes an ID and a first PIN. tid/<ID> says which login to use; tl/<login> holds that teacher's own record ---- */
+const TK=['phone','qual','pgsub'];FB.TK=TK;FB.me=null;FB.onMe=null;let meStop=null,meFor='';
+const tMailOf=u=>{const e=String(u&&u.email||'').toLowerCase();return /^t\d{6}\..+@zeotrehgamofficial\.app$/.test(e)?e:''};
+FB.watchMe=()=>{const e=tMailOf(auth.currentUser);if(meFor===e&&(meStop||!e))return;if(meStop){meStop();meStop=null}meFor=e;const had=FB.me;FB.me=null;if(had&&FB.onMe)FB.onMe();if(!e)return;
+  meStop=fs.doc('tl/'+e).onSnapshot(s=>{if(meFor!==e)return;FB.me=s.exists?{...s.data(),mail:e}:null;if(FB.onMe)FB.onMe()},()=>{if(meFor!==e)return;meStop=null;FB.me=null;if(FB.onMe)FB.onMe()})};
+FB.tFind=async lid=>{const s=await fs.doc('tid/'+lid).get();return s.exists?s.data().mail:''};
+FB.tOpen=async()=>{const e=tMailOf(auth.currentUser);const s=await fs.doc('tl/'+e).get();if(!s.exists)throw {code:'permission-denied'};if(meStop){meStop();meStop=null}meFor='';FB.watchMe();FB.me={...s.data(),mail:e};return FB.me};
+FB.tPinDone=()=>fs.doc('tl/'+FB.me.mail).update({np:false});
+FB.tSave=async ch=>{const m=FB.me,a=[],c=[];ch={...ch,tupd:new Date().toISOString()};for(const k of [...TK,'tupd']){if(ch[k]===undefined)continue;a.push(FP('p',m.id,k),ch[k]);c.push(FP('rec',k),ch[k])}
+  const b=fs.batch();b.update(fs.doc('sp/'+m.sid),...a);b.update(fs.doc('tl/'+m.mail),...c);await b.commit()};
+FB.tlMake=async(x,pin)=>{ // first login or a new PIN: always a fresh login, so the old PIN stops at once
+  let lid=x.tlid;for(let i=0;!lid&&i<8;i++){const n='T'+String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);if(!(await fs.doc('tid/'+n).get()).exists)lid=n}
+  if(!lid)throw {code:'ezt/no-id'};
+  const m=await FB.createLogin(lid.toLowerCase(),pin),b=fs.batch(),y={...x,tlid:lid};
+  if(x.tlog)b.delete(fs.doc('tl/'+x.tlog));
+  b.set(fs.doc('tl/'+m),{sid:x.school,id:x.id,np:true,at:new Date().toISOString(),rec:tRec(y)});b.set(fs.doc('tid/'+lid),{mail:m,sid:x.school});
+  b.set(fs.doc('sp/'+x.school),{p:{[x.id]:{tlog:m,tlid:lid}}},{mergeFields:[FP('p',x.id,'tlog'),FP('p',x.id,'tlid')]});await b.commit();return lid};
+FB.tlDrop=async x=>{const b=fs.batch();b.delete(fs.doc('tl/'+x.tlog));if(x.tlid)b.delete(fs.doc('tid/'+x.tlid));b.update(fs.doc('sp/'+x.school),FP('p',x.id,'tlog'),DEL(),FP('p',x.id,'tlid'),DEL());await b.commit()};
 FB.offEmail='';
 FB.getOfficer=async()=>{const s=await fs.doc('gofficer/current').get();const o=s.exists?s.data():null;FB.offEmail=o?String(o.email||'').toLowerCase():'';return o};
 FB.setOfficer=o=>fs.doc('gofficer/current').set(o);
@@ -568,6 +592,8 @@ let sess=null;
 const isAdmin=()=>sess?.role==='admin';
 const mySid=()=>sess?.role==='school'?sess.sid:null;
 const isOff=()=>sess?.role==='griev';
+const isT=()=>sess?.role==='teacher';
+const meT=()=>isT()&&window.FB&&FB.me?FB.me:null;
 const canGv=isOff;
 const full=()=>isAdmin()||!!mySid();
 const OFF_ID='EZT-GRIEVANCE';
@@ -590,6 +616,7 @@ function sessFromAuth(){
   if(!u)sess=null;
   else if(u.email===FB.ADMIN_EMAIL)sess={role:'admin'};
   else if(FB.offEmail&&String(u.email||'').toLowerCase()===FB.offEmail)sess={role:'griev'};
+  else if(FB.me&&FB.me.mail===String(u.email||'').toLowerCase())sess={role:'teacher',sid:FB.me.sid,tid:FB.me.id};
   else{const sid=Object.keys(FB.sdAuth).find(k=>FB.sdAuth[k]===u.email);sess=sid?{role:'school',sid}:sess&&sess.role==='school'?sess:null}
   if(JSON.stringify(sess)!==was){STU={};render()}
 }
@@ -858,7 +885,7 @@ function sumCard(title,sub,nums,more){
   return `<div class="sumc"><h2>${esc(title)}</h2><p>${esc(sub)}</p>
   <div class="nums">${nums.map(([v,l])=>`<div><b>${esc(v)}</b><span>${l}</span></div>`).join('')}</div>${more||''}</div>`;
 }
-const logRow=()=>`<div class="lgr">${[['admin','lock','Admin','Admin login','#c8371e'],['school','key','School','School login with UDISE code','#1257a8'],['griev','chat','Grievance','Grievance officer login','#8a3d6b']].map(([k,i,l,a,c])=>`<button data-login="${k}" aria-label="${a}" style="--c:${c}">${svg(i)}<span>${l}<small>Login</small></span></button>`).join('')}</div>`;
+const logRow=()=>`<div class="lgr">${[['admin','lock','Admin','Admin login','#c8371e'],['school','key','School','School login with UDISE code','#1257a8'],['teacher','user','Teacher','Teacher login','#2f8a4a'],['griev','chat','Grievance','Grievance officer login','#8a3d6b']].map(([k,i,l,a,c])=>`<button data-login="${k}" aria-label="${a}" style="--c:${c}">${svg(i)}<span>${l}<small>Login</small></span></button>`).join('')}</div>`;
 const attCfg=()=>S.config.find(x=>x.id==='att')||{};
 const AC={total:'#3b3530',present:'#2f8a4a',absent:'#c8371e',leave:'#d27a14'};
 function attCard(){
@@ -985,11 +1012,11 @@ async function grievTotals(){if(!(window.FB&&FB.ok))return {};const o={total:awa
 function openGriev(){
   if(isOff())return grievAdmin();
   if(isAdmin())return offAdmin();
-  if(mySid())return grievSchool();
+  if(mySid())return grievSchool();if(isT())return grievTeacher();
   $('dt').textContent='Grievance Cell';
-  $('dbody').innerHTML=`<p style="margin-top:0">The Grievance Cell is for <b>teachers and staff</b> of Zone Trehgam. Please apply through your school's login.</p>
-   <div class="acts" style="flex-direction:column;gap:10px"><button class="pri" id="gvsl" style="width:100%;min-height:50px;flex:none">School login</button><button id="gvol" style="width:100%;min-height:50px;flex:none">Grievance officer login</button></div>`;
-  $('gvsl').onclick=()=>openLogin('school');$('gvol').onclick=()=>openLogin('griev');openD();
+  $('dbody').innerHTML=`<p style="margin-top:0">The Grievance Cell is for <b>teachers and staff</b> of Zone Trehgam. Please apply through the teacher login, or your school's login.</p>
+   <div class="acts" style="flex-direction:column;gap:10px"><button class="pri" id="gvtl" style="width:100%;min-height:50px;flex:none">Teacher login</button><button id="gvsl" style="width:100%;min-height:50px;flex:none">School login</button><button id="gvol" style="width:100%;min-height:50px;flex:none">Grievance officer login</button></div>`;
+  $('gvtl').onclick=()=>tLogin();$('gvsl').onclick=()=>openLogin('school');$('gvol').onclick=()=>openLogin('griev');openD();
 }
 function grievSchool(){
   gvListen();
@@ -1003,9 +1030,9 @@ function gvMine(){
   const L=[...GRV].sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   box.innerHTML=L.length?L.map(x=>`<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--panel)">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b>${esc(x.name)}</b><div class="help" style="margin:2px 0 0">${esc([x.desig,x.cat].filter(Boolean).join(' · '))}</div></div><span style="font-size:12px;font-weight:700;color:#fff;background:${gcol(x.status)};border-radius:999px;padding:3px 10px;white-space:nowrap">${esc(x.status||'Open')}</span></div>
-    <p style="margin:8px 0;white-space:pre-wrap;font-size:15px">${esc(x.text)}</p>
+    ${x.against?`<p class="help" style="margin:8px 0 0">Against: <b>${esc(x.against)}</b></p>`:''}<p style="margin:8px 0;white-space:pre-wrap;font-size:15px">${esc(x.text)}</p>
     ${x.reply?`<p style="margin:8px 0;font-size:14px;background:var(--okbg);color:var(--ok);border-radius:10px;padding:8px 10px;white-space:pre-wrap"><b>Reply${x.rby?' ('+esc(x.rby)+')':''}:</b> ${esc(x.reply)}</p>`:'<p class="help" style="margin:8px 0">No reply yet.</p>'}
-    <small class="help" style="margin:0">${esc(x.id)} · ${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}))}</small></div>`).join(''):'<div class="empty">No grievances from this school yet.</div>';
+    <small class="help" style="margin:0">${esc(x.id)} · ${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}))}</small></div>`).join(''):`<div class="empty">${isT()?'You have not sent any grievance yet.':'No grievances from this school yet.'}</div>`;
 }
 function grievForm(){
   const sid=mySid();if(!sid)return openGriev();
@@ -1069,31 +1096,31 @@ function grievDone(o){
   $('dt').textContent='Grievance registered';
   $('dbody').innerHTML=`<div style="text-align:center;padding:8px 0 4px"><div style="font-size:15px">Your reference number</div>
    <div class="en" style="font-size:30px;font-weight:800;letter-spacing:1px;color:var(--acc);margin:6px 0;user-select:all">${esc(o.id)}</div>
-   <p class="help">The reply will show in the school login, under <b>Grievance Cell</b>.</p></div>
+   <p class="help">The reply will show in your login, under <b>Grievance Cell</b>.</p></div>
    <div class="acts" style="margin-top:12px"><button id="gvcopy">Copy number</button><button class="pri" id="gvok">Done</button></div>`;
-  $('gvok').onclick=()=>mySid()?grievSchool():closeD();$('gvcopy').onclick=async()=>{try{await navigator.clipboard.writeText(o.id);toast('Copied')}catch(e){toast(o.id)}};
+  $('gvok').onclick=()=>mySid()?grievSchool():isT()?grievTeacher():closeD();$('gvcopy').onclick=async()=>{try{await navigator.clipboard.writeText(o.id);toast('Copied')}catch(e){toast(o.id)}};
   openD();
 }
 let gvStop=null,gvKey='';
 function gvListen(){
-  if(!(window.FB&&FB.ok&&FB.user)||!(canGv()||mySid()))return;const key=FB.user.email;if(gvSub&&gvKey===key)return;
+  if(!(window.FB&&FB.ok&&FB.user)||!(canGv()||mySid()||isT()))return;const key=FB.user.email;if(gvSub&&gvKey===key)return;
   if(gvStop){try{gvStop()}catch(e){}gvStop=null}
   gvSub=true;gvKey=key;GRV=[];gvErr='';
-  const ok=L=>{if(gvKey!==key)return;GRV=L;if(isOff())L.forEach(x=>{const e=x.sid&&FB.sdAuth[x.sid];if(e&&x.own!==e)FB.updGriev(x.id,{own:e}).catch(()=>{})}); // a school keeps its grievances after a PIN reset
-    gvErr='';if($('gvlist'))gvFill();if($('gvmine'))gvMine();if(isOff())render()};
+  const ok=L=>{if(gvKey!==key)return;GRV=L;if(isOff())L.forEach(x=>{const e=!x.tid&&x.sid&&FB.sdAuth[x.sid];if(e&&x.own!==e)FB.updGriev(x.id,{own:e}).catch(()=>{})}); // a school keeps its grievances after a PIN reset
+    gvErr='';if($('gvlist'))gvFill();if($('gvmine'))gvMine();if(isOff()||isT())render()};
   const bad=()=>{if(gvKey!==key)return;gvSub=false;gvErr='Could not load the grievances. Log in again. If it still fails, the Firebase rules need updating.';if($('gvlist'))gvFill();if($('gvmine'))gvMine()};
   try{gvStop=canGv()?FB.listenGriev(ok,bad):FB.listenGrievOwn(ok,bad,key)}catch(e){bad()}
 }
 function gvFill(){
   const box=$('gvlist');if(!box)return;if(gvErr){box.innerHTML=`<div class="empty">${esc(gvErr)}</div>`;return}
   const q=gvF.q.toLowerCase();
-  const L=GRV.filter(x=>(gvF.st==='all'||x.status===gvF.st)&&(gvF.cat==='all'||x.cat===gvF.cat)&&(!q||[x.id,x.name,x.mobile,x.email,x.school,x.place,x.text].join(' ').toLowerCase().includes(q))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  const L=GRV.filter(x=>(gvF.st==='all'||x.status===gvF.st)&&(gvF.cat==='all'||x.cat===gvF.cat)&&(!q||[x.id,x.name,x.mobile,x.email,x.school,x.place,x.text,x.against].join(' ').toLowerCase().includes(q))).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   if($('gvcount'))$('gvcount').textContent=`${GRV.length} received · `+GST.map(([s])=>`${GRV.filter(x=>x.status===s).length} ${s.toLowerCase()}`).join(' · ');
   box.innerHTML=L.length?L.map(x=>`<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--panel)">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(x.name)}</b><div class="help" style="margin:2px 0 0">${esc([x.id,x.school,x.place].filter(Boolean).join(' · '))}</div></div>
     <span style="flex:none;font-size:12px;font-weight:700;color:#fff;background:${gcol(x.status)};border-radius:999px;padding:3px 10px">${esc(x.status)}</span></div>
     <div style="margin-top:8px"><span style="display:inline-block;background:#ffdeeb;color:#a61e4d;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px">${esc(x.cat)}</span></div>
-    <p style="margin:8px 0 0;font-size:14px;white-space:pre-wrap">${esc(x.text)}</p>
+    ${x.tid?'<p class="help" style="margin:8px 0 0">Sent from the teacher\'s own login. The school cannot see it.</p>':''}${x.against?`<p style="margin:6px 0 0;font-size:14px">Against: <b>${esc(x.against)}</b></p>`:''}<p style="margin:8px 0 0;font-size:14px;white-space:pre-wrap">${esc(x.text)}</p>
     ${x.reply?`<p style="margin:8px 0 0;font-size:14px;background:var(--bg);border-radius:10px;padding:8px 10px"><b>Reply:</b> ${esc(x.reply)}</p>`:''}
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><a href="tel:${esc(x.mobile)}" style="font-weight:700;text-decoration:none">📞 ${esc(x.mobile)}</a>
     <a href="https://wa.me/91${esc(x.mobile)}?text=${encodeURIComponent('Zonal Education Office Trehgam – your grievance '+x.id+': ')}" target="_blank" rel="noopener" style="font-weight:700;text-decoration:none;color:#1a9e4b">WhatsApp</a>
@@ -1113,8 +1140,8 @@ function grievAdmin(){
    <div id="gvlist"></div><p class="err" id="gverr2"></p><div class="acts"><button class="pri" id="gvdl">Download list</button></div>`;
   $('gvfs').onchange=e=>{gvF.st=e.target.value;gvFill()};$('gvfc').onchange=e=>{gvF.cat=e.target.value;gvFill()};$('gvq').oninput=e=>{gvF.q=e.target.value;gvFill()};
   $('gvdl').onclick=async()=>{if(!GRV.length){$('gverr2').textContent='Nothing received yet.';return}
-    const rows=[...GRV].sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(x=>[x.id,new Date(x.at).toLocaleString('en-IN'),x.name,x.desig,x.mobile,x.email,x.cat,x.school,x.place,x.text,x.status,x.reply]);
-    try{await dls.save({filename:'Zone Trehgam - Grievances - '+today()+'.csv',data:toCsv(['Reference','Received on','Name','Designation','Mobile','Email','Related to','School','Place','Grievance','Status','Reply'],rows)});toast('Downloaded')}catch(e){$('gverr2').textContent='Could not download.'}};
+    const rows=[...GRV].sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(x=>[x.id,new Date(x.at).toLocaleString('en-IN'),x.name,x.desig,x.mobile,x.email,x.cat,x.school,x.place,x.against,x.text,x.status,x.reply]);
+    try{await dls.save({filename:'Zone Trehgam - Grievances - '+today()+'.csv',data:toCsv(['Reference','Received on','Name','Designation','Mobile','Email','Related to','School','Place','Against','Grievance','Status','Reply'],rows)});toast('Downloaded')}catch(e){$('gverr2').textContent='Could not download.'}};
   gvFill();openD();
 }
 /* ---------- grievance officer: own login, reads and replies only ---------- */
@@ -1173,6 +1200,97 @@ function offPw(){
     try{await FB.changePin(a);closeD();toast('Password changed')}catch(x){er.textContent=x&&x.code==='auth/requires-recent-login'?'Sign out, log in again, then change the password.':'Could not change it. Check the internet.'}};
   openD();
 }
+/* ---------- teacher login ---------- */
+const tErr=x=>{const c=x&&x.code;return c==='auth/too-many-requests'?'Too many tries. Wait a few minutes and try again.':c==='auth/network-request-failed'||c==='unavailable'?'No internet connection. Try again.':'Could not do this. Check the internet and try again.'};
+function tLogin(){
+  $('dt').textContent='Teacher login';
+  $('dbody').innerHTML=`<form id="tlf"><label class="f"><span>Teacher ID *</span><input id="tlm" autocomplete="username" autocapitalize="characters" maxlength="8" placeholder="e.g. T123456" required></label><label class="f"><span>PIN *</span><input id="tlp" type="password" inputmode="numeric" autocomplete="current-password" required></label><p class="err" id="tler"></p><button class="big">Login</button></form>
+   <p class="help" style="margin:14px 0 0">Your school gives you the ID and the first PIN. Forgot the PIN? Ask your school for a new one.</p>`;
+  $('tlf').onsubmit=async e=>{e.preventDefault();const er=$('tler'),b=e.target.querySelector('.big'),pin=$('tlp').value.trim();let id=$('tlm').value.toUpperCase().replace(/[^T0-9]/g,'');if(/^\d{6}$/.test(id))id='T'+id;er.textContent='';
+    if(!/^T\d{6}$/.test(id)){er.textContent='The Teacher ID is T and 6 numbers.';return}
+    if(!(window.FB&&FB.ok)){er.textContent='Not connected. Check the internet.';return}
+    b.disabled=true;b.textContent='Logging in…';
+    try{const m=await FB.tFind(id);if(!m)throw {code:'auth/user-not-found'};await FB.signIn(m,pin);const d=await FB.tOpen();done({role:'teacher',sid:d.sid,tid:d.id});if(d.np)tPin(pin)}
+    catch(x){const c=(x&&x.code)||'';er.textContent=/wrong-password|user-not-found|invalid-credential|invalid-login|permission-denied/.test(c)?'Wrong Teacher ID or PIN.':tErr(x);b.disabled=false;b.textContent='Login'}};
+  openD();
+}
+function tPin(old){ // old = the PIN from the school: the teacher must choose another one before using the portal
+  const first=!!meT()?.np;$('dt').textContent=first?'Choose your own PIN':'Change PIN';
+  $('dbody').innerHTML=`<form id="tpf">${first?'<p class="help" style="margin-top:0">The first PIN is known to your school. Choose a new one that only you know.</p>':''}
+   <label class="f"><span>New PIN (at least 6 digits) *</span><input id="tp1" type="password" inputmode="numeric" autocomplete="new-password" required></label><label class="f"><span>Type it again *</span><input id="tp2" type="password" inputmode="numeric" autocomplete="new-password" required></label>${pwEye(['tp1','tp2'])}<p class="err" id="tper"></p><div class="acts"><button type="button" id="tpx">${first?'Sign out':'Cancel'}</button><button class="pri" id="tps">Save PIN</button></div></form>`;
+  $('tpx').onclick=()=>first?setSess(null):closeD();
+  $('tpf').onsubmit=async e=>{e.preventDefault();const a=$('tp1').value.trim(),er=$('tper'),b=$('tps');
+    if(!/^\d{6,}$/.test(a)){er.textContent='Use at least 6 digits.';return}if(a!==$('tp2').value.trim()){er.textContent='The two PINs don\'t match.';return}
+    if(/^(\d)\1+$/.test(a)||'01234567890'.includes(a)||'09876543210'.includes(a)){er.textContent='This PIN is too easy to guess.';return}
+    b.disabled=true;er.textContent='';
+    let same=a===old;if(first&&!same&&old===undefined){try{await FB.signIn(FB.user.email,a);same=true}catch(x){if(!/wrong-password|invalid-credential|invalid-login/.test((x&&x.code)||'')){b.disabled=false;er.textContent=tErr(x);return}}}
+    if(first&&same){b.disabled=false;er.textContent='Choose a PIN different from the one your school gave.';return}
+    try{await FB.changePin(a);if(first)await FB.tPinDone();closeD();toast('PIN changed')}catch(x){b.disabled=false;er.textContent=x&&x.code==='auth/requires-recent-login'?'Sign out, log in again, then change the PIN.':tErr(x)}};
+  openD();
+}
+function vTeach(){
+  const m=meT();if(!m)return empty('Loading','Please wait a moment.');
+  if(m.np)return empty('Choose your own PIN first','The first PIN is known to your school, so please change it before using the portal.')+`<div class="acts" style="margin:12px 0"><button data-out="1">Sign out</button><button class="pri" data-tch="pw">Choose my PIN</button></div>`;
+  gvListen();const x=m.rec,n=k=>GRV.filter(g=>(g.status||'Open')===k).length;
+  return sumCard(x.name,[dsg(x),sname(m.sid)].filter(Boolean).join(' · '),[[GRV.length,'My grievances'],[n('Open')+n('In process'),'Pending'],[n('Resolved'),'Resolved']])+
+  grp('My portal',C.green,[tile('data-tch="me"','user','My details',C.green),tile('data-tch="edit"','pen','Edit my details',C.green),tile('data-griev="1"','chat','Grievance','#c2255c'),
+   tile('data-tch="tt"','cal','My timetable',C.blue,'Soon'),tile('data-tch="as"','clipboard','Additional assignments',C.blue,'Soon')])+
+  grp('More',C.slate,[ecTile(),dlTile(),tile('data-tch="pw"','lock','Change PIN',C.slate),tile('data-out="1"','out','Sign out',C.ink)]);
+}
+function tMe(){
+  const m=meT();if(!m)return;const x=m.rec,ret=fdate(retOn(x.dob));$('dt').textContent='My details';
+  $('dbody').innerHTML=`${x.photo?`<div style="display:flex;justify-content:center;margin-bottom:14px"><img src="${blob(x.photo)}" alt="" style="width:110px;height:110px;border-radius:50%;object-fit:cover"></div>`:''}
+   ${kvH([['Teacher ID',x.tlid],['Name',x.name],['Designation',dsg(x)],['Employee ID',x.empid],['Subject',x.subject],['Posted at',sname(m.sid)],['Phone',x.phone],['Email ID',x.email],['Qualification',x.qual],['Date of birth',fdate(x.dob)],['Date of joining',fdate(x.doj)],['Date of retirement',ret&&ret+' (60 years)'],['Status',x.status||'Regular'],...svcKv(x)])}${postsH(x)}
+   <div class="acts" style="margin-top:18px"><button class="pri" id="tme">Edit my details</button></div>`;
+  $('tme').onclick=tEdit;openD();
+}
+function tEdit(){
+  const m=meT();if(!m)return;
+  formD('Edit my details',[{k:'phone',l:'Phone',t:'tel',req:1},{k:'qual',l:'Qualification',t:'text'},{k:'pgsub',l:'Subject in PG (optional)',t:'text'}],m.rec,async o=>{
+    const ph=String(o.phone||'').replace(/[\s-]/g,'').replace(/^(\+?91|0)(?=\d{10}$)/,'');if(!/^[6-9]\d{9}$/.test(ph))return 'Please enter a correct 10-digit mobile number.';
+    if((o.qual||'').length>200||(o.pgsub||'').length>100)return 'This is too long.';
+    try{await FB.tSave({phone:ph,qual:o.qual||'',pgsub:o.pgsub||''})}catch(x){return x&&x.code==='permission-denied'?'This was not accepted. Sign out, log in again and try once more.':tErr(x)}
+    toast('Saved. Your school can see it now.');closeD()});
+  $('frm').insertAdjacentHTML('beforeend','<p class="help" style="margin:14px 0 0">Name, designation, dates, employee ID and email ID can be changed only by your school. Tell the school if something is wrong.</p>');
+}
+function tSoon(k){$('dt').textContent=k==='tt'?'My timetable':'Additional assignments';$('dbody').innerHTML=empty('Coming soon','This will be added later.');openD()}
+async function openTl(id){ // school or admin: create a teacher's login, give a new PIN, or close it
+  const x=S.staff.find(s=>s.id===id);if(!x||!seeStaff(x)||pvWait())return;const back=()=>openPerson(id);
+  $('dt').textContent='Teacher login';
+  if(!x.school){$('dbody').innerHTML='<p style="margin-top:0">Teacher login is only for staff posted in a school.</p><div class="acts"><button class="pri" id="tnx">Back</button></div>';$('tnx').onclick=back;openD();return}
+  const make=async()=>{$('dbody').querySelectorAll('button').forEach(b=>b.disabled=true);const pin=genPin();
+    try{const lid=await FB.tlMake(S.staff.find(s=>s.id===id)||x,pin);const t=`ZEO Trehgam portal - Teacher login\nName: ${x.name}\nTeacher ID: ${lid}\nPIN: ${pin}\nYou will choose your own PIN at the first login.`;
+      $('dt').textContent='Teacher ID and PIN';$('dbody').innerHTML=`<p style="margin-top:0"><b>${esc(x.name)}</b></p>${[['Teacher ID',lid],['First PIN',pin]].map(([l,v])=>`<div style="text-align:center;margin-bottom:12px"><div class="help" style="margin:0">${l}</div><div class="en" style="font-size:30px;font-weight:800;letter-spacing:2px;color:var(--acc);user-select:all">${v}</div></div>`).join('')}
+       <p class="help">Give these only to this teacher. <b>The PIN is not shown again.</b> The teacher must choose a new PIN at the first login.</p><div class="acts"><button id="tnc">Copy</button><button class="pri" id="tnb">Done</button></div>`;
+      $('tnb').onclick=back;$('tnc').onclick=async()=>{try{await navigator.clipboard.writeText(t);toast('Copied')}catch(e){toast('Copy not allowed here. Please write them down.')}}}
+    catch(e){$('dbody').querySelectorAll('button').forEach(b=>b.disabled=false);$('tner').textContent=e&&e.code==='permission-denied'?'Not allowed. The new Firebase rules may not be published yet.':e&&e.code==='auth/too-many-requests'?'Too many logins made in a short time. Wait an hour and try again.':'Could not do this. Check the internet.'}};
+  const has=x.tlog&&x.tlid;
+  $('dbody').innerHTML=has?`<p style="margin-top:0"><b>${esc(x.name)}</b> has a login.</p>${kvH([['Teacher ID',x.tlid]])}<p class="help" style="margin-top:12px">If the teacher forgot the PIN, give a new one. The old PIN stops at once. For privacy, grievances sent before the new PIN are no longer shown in the teacher's login. The grievance officer still has them.</p><p class="err" id="tner"></p><div class="acts"><button id="tnb">Back</button><button class="pri" id="tnc">New PIN</button><button class="dan" id="tnd">Close login</button></div>`
+   :`<p style="margin-top:0">Create a login for <b>${esc(x.name)}</b>?</p><p class="help">You will get a Teacher ID and a first PIN to give to the teacher. The teacher sees only their own record.</p><p class="err" id="tner"></p><div class="acts"><button id="tnb">Back</button><button class="pri" id="tnc">Create login</button></div>`;
+  $('tnb').onclick=back;$('tnc').onclick=()=>has?confirmD('Give a new PIN?',`The old PIN of ${esc(x.name)} stops working at once.<span class="err" id="tner" style="display:block"></span>`,'New PIN',make,()=>openTl(id)):make();
+  if($('tnd'))$('tnd').onclick=()=>confirmD('Close this login?',`${esc(x.name)} will not be able to log in. The staff record stays.<span class="err" id="tner" style="display:block"></span>`,'Close login',async()=>{try{await FB.tlDrop(x);toast('Login closed');back()}catch(e){$('tner').textContent='Could not close it. Check the internet.'}},()=>openTl(id));
+  openD();
+}
+function grievTeacher(){
+  gvListen();$('dt').textContent='My grievances';
+  $('dbody').innerHTML=`<p class="help" style="margin-top:0">Only you and the grievance officer can see these. Your school cannot.</p><div class="acts" style="margin-bottom:14px"><button class="pri" id="gvnew">+ Apply for grievance</button></div><div id="gvmine"></div>`;
+  $('gvnew').onclick=tGriev;gvMine();openD();
+}
+function tGriev(){
+  const m=meT();if(!m)return;const x=m.rec;$('dt').textContent='Apply for grievance';
+  $('dbody').innerHTML=`<form id="tgf"><p class="help" style="margin-top:0">${esc(x.name)} · ${esc(sname(m.sid))}</p>${field({k:'tgm',l:'Mobile number',t:'tel',req:1},x.phone||'')}
+   ${field({k:'tgc',l:'Grievance related to',t:'select',o:[['','Choose…'],...GCAT.map(c=>[c,c])],req:1})}${field({k:'tga',l:'Against whom (optional)',t:'text'})}${field({k:'tgt',l:'Your grievance',t:'textarea',req:1})}
+   <p class="err" id="tger"></p><div class="acts"><button type="button" id="tgx">Back</button><button class="pri" id="tgs">Submit</button></div></form>`;
+  $('f_tga').maxLength=150;$('f_tga').placeholder='Name or office';$('f_tgt').maxLength=1500;$('f_tgt').style.height='130px';$('tgx').onclick=grievTeacher;
+  $('tgf').onsubmit=async e=>{e.preventDefault();const v=k=>$('f_'+k).value.trim(),er=$('tger'),mob=v('tgm').replace(/[\s-]/g,'').replace(/^(\+?91|0)(?=\d{10}$)/,'');
+    if(!/^[6-9]\d{9}$/.test(mob)){er.textContent='Please enter a correct 10-digit mobile number.';return}
+    if(v('tgt').length<10){er.textContent='Please describe the grievance (at least a few words).';return}
+    const o={id:grefNew(),name:x.name,desig:x.desig||'',mobile:mob,email:x.email||'',cat:v('tgc'),against:v('tga'),school:sname(m.sid),sid:m.sid,tid:m.id,own:m.mail,text:v('tgt'),at:new Date().toISOString(),status:'Open'};
+    $('tgs').disabled=true;$('tgs').textContent='Submitting…';er.textContent='';
+    try{await FB.addGriev(o)}catch(z){$('tgs').disabled=false;$('tgs').textContent='Submit';er.textContent=z&&z.code==='permission-denied'?'The database did not accept this. Sign out, log in again and try once more.':'Could not submit. Check the internet and try again.';return}
+    grievTotals();grievDone(o)};
+  openD();
+}
 function vOff(){
   gvListen();const n=k=>GRV.filter(x=>(x.status||'Open')===k).length;
   return sumCard('Grievance officer',longDate(),[[GRV.length,'Received'],[n('Open'),'Open'],[n('In process'),'In process'],[n('Resolved'),'Resolved']])+
@@ -1182,7 +1300,7 @@ function grievUpd(id){
   const x=GRV.find(g=>g.id===id);if(!x||!canGv())return;
   $('dt').textContent='Update '+x.id;
   $('dbody').innerHTML=`<p style="margin-top:0"><b>${esc(x.name)}</b> · ${esc(x.mobile)}<br><span class="help">${esc(x.cat)}${x.school?' · '+esc(x.school):''}</span></p><p style="white-space:pre-wrap;font-size:14px">${esc(x.text)}</p>
-   <form id="guf">${field({k:'gust',l:'Status',t:'select',o:GST.map(([s])=>[s,s])},x.status)}${field({k:'gurep',l:'Reply (the teacher sees it in the school login)',t:'textarea'},x.reply||'')}
+   <form id="guf">${field({k:'gust',l:'Status',t:'select',o:GST.map(([s])=>[s,s])},x.status)}${field({k:'gurep',l:'Reply (the teacher sees it in the same login it was sent from)',t:'textarea'},x.reply||'')}
    <p class="err" id="guerr"></p><div class="acts"><button type="button" id="gux">Back</button><button class="pri">Save</button></div></form>`;
   $('gux').onclick=grievAdmin;
   $('guf').onsubmit=async e=>{e.preventDefault();const st=$('f_gust').value;
@@ -2166,7 +2284,7 @@ function openStuSum(){
 }
 function vHome(){
   if(isOff())return vOff();
-  if(mySid())return vMyHome();
+  if(mySid())return vMyHome();if(isT())return vTeach();
   const t=totals();const td=today();
   const todays=S.mdm.filter(m=>m.date===td);
   const stu=S.schools.reduce((a,s)=>a+studs(s),0);
@@ -2452,8 +2570,9 @@ function openPerson(id){
   const ret=fdate(retOn(s.dob));
   $('dt').textContent=s.name;
   const top=s.photo?`<div style="display:flex;justify-content:center;margin-bottom:14px"><img src="${blob(s.photo)}" alt="Photo of ${esc(s.name)}" style="width:120px;height:120px;border-radius:50%;object-fit:cover"></div>`:'';
-  const kv=[['Designation',dsg(s)],['Section',s.section],['Subject',s.subject],['Posted at',s.school?sname(s.school):'Zonal Education Office'],['Employee ID',s.empid],['Phone',s.phone],['Email ID',s.email],['Qualification',s.qual],['Date of birth',fdate(s.dob)],['Date of joining',fdate(s.doj)],['Date of retirement',ret&&ret+' (60 years)'],['Status',s.status],...svcKv(s)];
-  $('dbody').innerHTML=`${top}<dl class="kv">${kv.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${postsH(s)}${(s.hist||[]).length?`<div class="box"><h4>Transfer history</h4>${[...s.hist].reverse().map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join('')}</div>`:''}${canEdit(s.school)||isAdmin()?'<div class="acts" style="margin-top:18px"><button id="ptr">Transfer</button><button class="pri" id="pedit">Edit record</button></div>':''}`;
+  const kv=[['Designation',dsg(s)],['Section',s.section],['Subject',s.subject],['Posted at',s.school?sname(s.school):'Zonal Education Office'],['Employee ID',s.empid],['Phone',s.phone],['Email ID',s.email],['Qualification',s.qual],['Date of birth',fdate(s.dob)],['Date of joining',fdate(s.doj)],['Date of retirement',ret&&ret+' (60 years)'],['Status',s.status],...svcKv(s),['Teacher ID',s.tlid],['Updated by teacher',s.tupd&&fdate(s.tupd.slice(0,10))]];
+  $('dbody').innerHTML=`${top}<dl class="kv">${kv.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${postsH(s)}${(s.hist||[]).length?`<div class="box"><h4>Transfer history</h4>${[...s.hist].reverse().map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join('')}</div>`:''}${canEdit(s.school)||isAdmin()?'<div class="acts" style="margin-top:18px"><button id="ptr">Transfer</button><button class="pri" id="pedit">Edit record</button></div>'+(s.school?`<div class="acts" style="margin-top:10px"><button id="ptl">${s.tlid?'Teacher login ✓':'Create teacher login'}</button></div>`:''):''}`;
+  if($('ptl'))$('ptl').onclick=()=>openTl(id);
   if($('pedit'))$('pedit').onclick=()=>openForm('staff',s,()=>openPerson(id));
   if($('ptr'))$('ptr').onclick=()=>openTransfer(id);
   openD();
@@ -2831,7 +2950,7 @@ function openBackup(){
 /* ---------- login (dialog, opened from the home page) ---------- */
 let pending=null;
 function openLogin(kind,msg){
-  if(kind==='griev')return offLogin();
+  if(kind==='griev')return offLogin();if(kind==='teacher')return tLogin();
   const adm=kind==='admin';
   if(adm&&ready&&!adminCfg()){
     $('dt').textContent='Set up admin login';
@@ -2847,12 +2966,13 @@ function openLogin(kind,msg){
   }
   $('dt').textContent=adm?'Admin login':kind==='school'?'School login':'Login';
   $('dbody').innerHTML=`${msg?`<p class="help"><b>${esc(msg)}</b></p>`:''}
-  ${kind?'':`<div class="acts" style="margin-bottom:14px"><button type="button" id="lka">Admin login</button><button type="button" class="pri" id="lks">School login</button></div>`}
+  ${kind?'':`<div class="acts" style="margin-bottom:14px"><button type="button" id="lka">Admin login</button><button type="button" class="pri" id="lks">School login</button><button type="button" id="lkt">Teacher login</button></div>`}
   <form id="lf"><label class="f"><span>${adm?'Admin Login ID':'UDISE code'}</span><input id="lid" autocomplete="username" autocapitalize="characters" ${adm?`value="${ADMIN_ID}"`:'placeholder="School UDISE code"'} required></label>
   <label class="f"><span>PIN</span><input id="lpin" type="password" inputmode="numeric" autocomplete="current-password" required></label>
   <p class="err" id="lerr">${ready?'':'Connecting…'}</p><button class="big">Login</button></form>
   <p class="help" style="margin:14px 0 0">${adm?'For the Zonal Education Office.':'Schools log in with their UDISE code. Don\'t have a PIN? Ask the Zonal Education Office, Trehgam.'}</p>`;
   if($('lka'))$('lka').onclick=()=>openLogin('admin',msg);
+  if($('lkt'))$('lkt').onclick=()=>tLogin();
   if($('lks'))$('lks').onclick=()=>openLogin('school',msg);
   $('lf').onsubmit=async e=>{e.preventDefault();const id=$('lid').value.trim().toUpperCase(),pin=$('lpin').value.trim();const er=$('lerr');
     if(!ready){er.textContent='Still connecting — try again in a moment.';return}
@@ -2876,7 +2996,7 @@ const VIEWS={home:vHome,accounts:vAccounts,mdm:vMdm,schools:vSchools,establishme
 function render(){
   if(sess&&ready&&sess.role==='school'&&!school(sess.sid)){sess=null}
   const inn=!!sess;
-  $('login').hidden=true;$('nav').hidden=!inn||isOff();$('who').hidden=false;
+  $('login').hidden=true;$('nav').hidden=!inn||isOff()||isT();$('who').hidden=false;
   document.body.style.paddingBottom=inn?'':'16px';
   if(!inn){ui.tab='home';$('view').innerHTML=vHome();$('sub').textContent='Zonal Education Office';$('who').textContent='Login';return}
   const T=tabs();if(!T.some(t=>t[0]===ui.tab))ui.tab='home';
@@ -2885,11 +3005,11 @@ function render(){
   $('nav').style.gridTemplateColumns=`repeat(${T.length},minmax(0,1fr))`;
   $('nav').innerHTML=T.map(([k,n])=>`<button data-go="${k}" ${ui.tab===k?'aria-current="page"':''}>${svg(k)}${n}</button>`).join('');
   const me=mySid()?school(mySid()):null;
-  $('sub').textContent=isOff()?'Grievance Cell':me?me.name:ui.tab==='home'?'Zonal office · Admin':T.find(t=>t[0]===ui.tab)[1]+' section';
-  $('who').textContent=me||isOff()?'Sign out':'Admin ▾';
+  $('sub').textContent=isOff()?'Grievance Cell':isT()?'Teacher · '+sname(sess.sid):me?me.name:ui.tab==='home'?'Zonal office · Admin':T.find(t=>t[0]===ui.tab)[1]+' section';
+  $('who').textContent=me||isOff()||isT()?'Sign out':'Admin ▾';
   if(hadQ&&$('q')){$('q').focus();try{$('q').setSelectionRange(pos,pos)}catch(e){}}
 }
-function tabs(){return isOff()?[['home','Home']]:mySid()?[['home','Home'],['mdm','MDM'],['establishment','Staff']]:[['home','Home'],['accounts','Accounts'],['mdm','MDM'],['schools','Schools'],['establishment','Establishment']]}
+function tabs(){return isOff()||isT()?[['home','Home']]:mySid()?[['home','Home'],['mdm','MDM'],['establishment','Staff']]:[['home','Home'],['accounts','Accounts'],['mdm','MDM'],['schools','Schools'],['establishment','Establishment']]}
 function go(t){if(!VIEWS[t]||!tabs().some(x=>x[0]===t))t='home';if(ui.tab!==t)ui.q='';ui.tab=t;if(location.hash.slice(1)!==t)history.replaceState(null,'','#'+t);render();scrollTo(0,0)}
 $('rf').onclick=async()=>{
   const b=$('rf');if(b.classList.contains('spin'))return;b.classList.add('spin');
@@ -2901,7 +3021,7 @@ $('rf').onclick=async()=>{
 };
 $('who').onclick=()=>{
   if(!sess){openLogin();return}
-  $('dt').textContent=isAdmin()?'Admin':isOff()?'Grievance officer':sname(mySid());
+  $('dt').textContent=isAdmin()?'Admin':isOff()?'Grievance officer':isT()?(meT()?.rec?.name||'Teacher'):sname(mySid());
   $('dbody').innerHTML=`<div class="acts" style="flex-direction:column">${isAdmin()?'<button id="wids">Login IDs & PINs</button><button id="wpin">Change admin PIN</button>':''}<button class="pri" id="wout">Sign out</button></div>`;
   if($('wids'))$('wids').onclick=openIds;if($('wpin'))$('wpin').onclick=()=>adminPinForm();
   $('wout').onclick=()=>{setSess(null);toast('Signed out')};openD();
@@ -2937,6 +3057,7 @@ function act(d){
   if(d.report){openReports();return}
   if(d.backup){openBackup();return}
   if(d.protect){openProtect();return}
+  if(d.tch&&isT()){if(meT()?.np){tPin();return}({me:tMe,edit:tEdit,pw:()=>tPin()}[d.tch]||(()=>tSoon(d.tch)))();return}
   if(d.meetset){openMeetSet();return}
   if(d.suggadm){openSuggAdmin();return}
   if(d.est){ui.estView=d.est;ui.q='';render();return}
@@ -2988,7 +3109,7 @@ if(cl?.use){
     }).catch(()=>{ready=true;render()});
     cl.use('assets').then(a=>{assets=a}).catch(()=>{});
     cl.use('downloads').then(d=>{dls=d}).catch(()=>{});
-    if(window.FB&&FB.ok){FB.onAuth=()=>{sessFromAuth();if(FB.user&&!sess&&!FB.offEmail)FB.getOfficer().then(sessFromAuth).catch(()=>{});if(isAdmin())loadSugg();pdSub=''};FB.onData=()=>sessFromAuth();if(FB.authKnown)sessFromAuth();FB.visit().then(n=>setOnline(n));pendTotals();grievTotals()}
+    if(window.FB&&FB.ok){FB.onMe=()=>{const w=isT();sessFromAuth();if(w&&isT())render()};FB.onAuth=()=>{FB.watchMe();sessFromAuth();if(FB.user&&!sess&&!FB.offEmail)FB.getOfficer().then(sessFromAuth).catch(()=>{});if(isAdmin())loadSugg();pdSub=''};FB.onData=()=>sessFromAuth();if(FB.authKnown){FB.watchMe();sessFromAuth()}FB.visit().then(n=>setOnline(n));pendTotals();grievTotals()}
   }catch(e){ready=true;render()}
   setTimeout(()=>{if(!ready&&!db){ready=true;render()}},15000);
   setTimeout(()=>{if(window.FB&&FB.ok&&!ready)toast(FB.err?'Database problem: '+FB.err:'Still connecting… check the internet, then tap refresh.')},12000);
