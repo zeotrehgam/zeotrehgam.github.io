@@ -1307,12 +1307,89 @@ const clsIx=c=>c==='KG'?0:Number(c);
 const ttClash=(x,L)=>{const h=(a,b)=>a.from<b.to&&b.from<a.to;const o=L.filter(y=>y.id!==x.id&&h(x,y));
   const t=o.find(y=>y.t===x.t),f=ttFlat(o),cs=ttParts(x).map(q=>f.find(y=>y.c===q.c&&(y.sec||'')===(q.sec||'')&&(!x.st||!y.st||x.st===y.st)&&y.t!==x.t)).filter(Boolean);
   return [t&&`This teacher already has ${ttCls(t)} (${ttSub(t)}) at ${ttWhen(t)}.`,...cs.map(c=>`${ttCls(c)} already has ${ttSub(c)} with ${ttWho(c)||c.tn} at ${ttWhen(c)}.`)].filter(Boolean)};
+/* ---------- leave / on-duty and class arrangement (substitution) ---------- */
+const LVT=['Casual leave','Earned leave','Medical leave','Maternity / child care leave','On duty','Training','Election / BLO duty','Other'];
+const lvOf=(sid,d)=>{const x=((school(sid)||{}).lv||{})[d]||{};return {ab:x.ab||{},ar:x.ar||{}}};
+const ovl=(a1,a2,b1,b2)=>a1<b2&&b1<a2;
+const lvAbsAt=(day,tid,fr,to)=>{const a=day.ab[tid];return !!a&&(a.whole||ovl(fr,to,a.from,a.to))};
+const lvTeachers=sid=>S.staff.filter(p=>p.school===sid&&p.status!=='Retired'&&TEACH.concat('VT').includes(p.desig)).sort((a,b)=>a.name.localeCompare(b.name));
+const lvNeed=(day,L)=>L.filter(x=>lvAbsAt(day,x.t,x.from,x.to)); // classes whose own teacher is away
+function lvBusy(day,L,tid,fr,to,skip){ // own class (while present) or an arrangement already given
+  if(lvAbsAt(day,tid,fr,to))return 'away';
+  if(L.some(x=>x.t===tid&&x.id!==skip&&ovl(fr,to,x.from,x.to)))return 'own class';
+  const g=L.find(x=>x.id!==skip&&day.ar[x.id]===tid&&ovl(fr,to,x.from,x.to));return g?'arrangement':'';
+}
+const lvLoad=(day,L,tid)=>L.filter(x=>day.ar[x.id]===tid).length;
+const lvFree=(sid,day,L,x)=>lvTeachers(sid).filter(p=>p.id!==x.t&&!lvBusy(day,L,p.id,x.from,x.to,x.id)).sort((a,b)=>lvLoad(day,L,a.id)-lvLoad(day,L,b.id)||L.filter(y=>y.t===a.id).length-L.filter(y=>y.t===b.id).length||a.name.localeCompare(b.name));
+async function lvSave(sid,d,day){const s=school(sid);const lv={...(s.lv||{})};const old=new Date(Date.now()-40*864e5).toISOString().slice(0,10);
+  for(const k of Object.keys(lv))if(k<old)delete lv[k];
+  if(!Object.keys(day.ab).length&&!Object.keys(day.ar).length)delete lv[d];else lv[d]={ab:day.ab,ar:day.ar};await patchSchool(sid,{lv})}
+const lvName=id=>(S.staff.find(p=>p.id===id)||{}).name||'—';
+let lvDate='';
+function openLeave(sid,d){
+  if(!canEdit(sid))return;ttListen(sid);d=d||lvDate||today();lvDate=d;
+  if(!TT.ready){$('dt').textContent='Leave & arrangement';$('dbody').innerHTML='<div class="empty">Loading the time table…</div>';openD();setTimeout(()=>openLeave(sid,d),700);return}
+  const L=ttList(),day=lvOf(sid,d),need=lvNeed(day,L),done=need.filter(x=>day.ar[x.id]),ab=Object.entries(day.ab);
+  $('dt').textContent='Leave & arrangement';
+  $('dbody').innerHTML=`<label class="f"><span>Date</span><input type="date" id="lvd" value="${esc(d)}"></label>
+   <div class="stats" style="margin-bottom:12px"><div class="stat hi"><b>${ab.length}</b><span>On leave / duty</span></div><div class="stat"><b>${done.length} / ${need.length}</b><span>Classes arranged</span></div></div>
+   <div class="acts" style="margin-bottom:6px"><button class="pri" id="lvadd">+ Mark leave / duty</button></div>
+   ${ab.length?`<div class="sec">Away on ${esc(fdate(d))}</div><div class="list">${ab.map(([t,a])=>`<button class="row" data-lva="${esc(t)}"><div class="m"><b>${esc(lvName(t))}</b><small>${esc(a.type)}${a.whole?' · whole day':' · '+esc(t12(a.from)+' – '+t12(a.to))}${a.note?' · '+esc(a.note):''}</small></div><small style="color:var(--acc);font-weight:700">Change</small></button>`).join('')}</div>`:'<p class="help">No teacher is marked on leave or duty for this day.</p>'}
+   ${need.length?`<div class="sec">Classes to give to another teacher</div>
+    <div class="acts" style="margin-bottom:8px"><button id="lvauto">Arrange all automatically</button></div>
+    ${need.map(x=>{const g=day.ar[x.id];const fr=lvFree(sid,day,L,x);return `<div style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px;background:var(--panel)">
+     <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(ttCls(x))} · ${esc(ttSub(x))}</b><small style="white-space:nowrap;font-weight:700">${esc(ttWhen(x))}</small></div>
+     <small class="help" style="margin:0">Teacher away: ${esc(lvName(x.t))}</small>
+     ${g?`<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="flex:1;font-weight:700;color:#2f8a4a">✓ Given to ${esc(lvName(g))}</span><button data-lvx="${esc(x.id)}" style="font-size:13px;padding:6px 10px;border-radius:10px">Change</button></div>`
+      :`<div style="display:flex;gap:8px;margin-top:8px"><select data-lvs="${esc(x.id)}" style="flex:1;min-width:0;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--bg)">${fr.length?fr.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${lvLoad(day,L,p.id)?' ('+lvLoad(day,L,p.id)+' extra)':' (free)'}</option>`).join(''):'<option value="">No teacher is free at this time</option>'}</select><button class="pri" data-lvg="${esc(x.id)}" ${fr.length?'':'disabled'} style="border-radius:10px">Give</button></div>`}</div>`}).join('')}`:''}
+   ${done.length?`<div class="acts" style="margin-top:6px"><button id="lvwa" style="background:#25d366;color:#fff;border:0">Share arrangement on WhatsApp</button></div>`:''}
+   <p class="err" id="lverr"></p><div class="acts" style="margin-top:10px"><button id="lvb">Back to time table</button></div>`;
+  const me=()=>openLeave(sid,d);
+  $('lvd').onchange=e=>openLeave(sid,e.target.value||today());
+  $('lvadd').onclick=()=>lvForm(sid,d);
+  $('lvb').onclick=()=>openTT(sid);
+  $('dbody').querySelectorAll('[data-lva]').forEach(b=>b.onclick=()=>lvForm(sid,d,b.dataset.lva));
+  const give=async(map)=>{const dy=lvOf(sid,d);Object.assign(dy.ar,map);try{await lvSave(sid,d,dy);toast('Arranged')}catch(e){toast('Could not save. Check the internet.')}me()};
+  $('dbody').querySelectorAll('[data-lvg]').forEach(b=>b.onclick=()=>{const v=$('dbody').querySelector(`[data-lvs="${CSS.escape(b.dataset.lvg)}"]`).value;if(v)give({[b.dataset.lvg]:v})});
+  $('dbody').querySelectorAll('[data-lvx]').forEach(b=>b.onclick=async()=>{const dy=lvOf(sid,d);delete dy.ar[b.dataset.lvx];try{await lvSave(sid,d,dy)}catch(e){}me()});
+  if($('lvauto'))$('lvauto').onclick=()=>{const dy=lvOf(sid,d);let n=0,miss=0;
+    for(const x of lvNeed(dy,L).sort((a,b)=>String(a.from).localeCompare(String(b.from)))){if(dy.ar[x.id])continue;const f=lvFree(sid,dy,L,x);if(f.length){dy.ar[x.id]=f[0].id;n++}else miss++}
+    lvSave(sid,d,dy).then(()=>{toast(n+' classes arranged'+(miss?' · '+miss+' with no free teacher':''));me()}).catch(()=>toast('Could not save. Check the internet.'))};
+  if($('lvwa'))$('lvwa').onclick=()=>{const dy=lvOf(sid,d);const t=`*Arrangement – ${sname(sid)}*\n${fdate(d)}\n\n`+lvNeed(dy,L).sort((a,b)=>String(a.from).localeCompare(String(b.from))).map(x=>`${ttWhen(x)} · ${ttCls(x)} · ${ttSub(x)}\n   ${lvName(x.t)} → ${dy.ar[x.id]?lvName(dy.ar[x.id]):'NOT ARRANGED'}`).join('\n');window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank')};
+  openD();
+}
+function lvForm(sid,d,tid){
+  const day=lvOf(sid,d),a=tid?day.ab[tid]:null,T=lvTeachers(sid);
+  $('dt').textContent=a?'Change leave / duty':'Mark leave / duty';
+  $('dbody').innerHTML=`<form id="lvf">${field({k:'lvt',l:'Teacher',t:'select',req:1,o:[['','Choose teacher…'],...T.map(p=>[p.id,p.name])]},tid||'')}
+   ${field({k:'lvty',l:'Reason',t:'select',req:1,o:LVT.map(x=>[x,x])},a?.type||LVT[0])}
+   ${field({k:'lvw',l:'For',t:'select',o:[['whole','Whole day'],['part','Part of the day']]},a&&!a.whole?'part':'whole')}
+   <div class="two" id="lvpt">${field({k:'lvfr',l:'From',t:'text'},a&&!a.whole?t12(a.from):'')}${field({k:'lvto',l:'To',t:'text'},a&&!a.whole?t12(a.to):'')}</div>
+   ${field({k:'lvn',l:'Note (optional)',t:'text'},a?.note||'')}
+   <p class="help">Date: ${esc(fdate(d))}. The teacher's classes are then listed so you can give them to free teachers.</p>
+   <p class="err" id="lvfe"></p><div class="acts">${a?'<button type="button" class="dan" id="lvdel">Remove</button>':''}<button type="button" id="lvx">Back</button><button class="pri">Save</button></div></form>`;
+  if(tid)$('f_lvt').disabled=true;
+  $('f_lvfr').placeholder='e.g. 10:00';$('f_lvto').placeholder='e.g. 1:00 pm';
+  const sync=()=>{$('lvpt').hidden=$('f_lvw').value!=='part'};$('f_lvw').onchange=sync;sync();
+  $('lvx').onclick=()=>openLeave(sid,d);
+  if($('lvdel'))$('lvdel').onclick=async()=>{const dy=lvOf(sid,d);delete dy.ab[tid];for(const [k,v] of Object.entries(dy.ar)){const x=TT.e[k];if(!x||x.t===tid)delete dy.ar[k]}try{await lvSave(sid,d,dy);toast('Removed')}catch(e){toast('Could not save')}openLeave(sid,d)};
+  $('lvf').onsubmit=async e=>{e.preventDefault();const er=$('lvfe');const t=tid||$('f_lvt').value;if(!t){er.textContent='Choose the teacher.';return}
+    const whole=$('f_lvw').value!=='part';let fr='',to='';
+    if(!whole){fr=tParse($('f_lvfr').value);to=tParse($('f_lvto').value);if(!fr||!to){er.textContent='Write both times like 10:00 or 1:20 pm.';return}if(to<=fr){er.textContent='The “To” time must be after the “From” time.';return}}
+    const dy=lvOf(sid,d);dy.ab[t]={type:$('f_lvty').value,whole,...(whole?{}:{from:fr,to}),note:$('f_lvn').value.trim()};
+    for(const [k,v] of Object.entries(dy.ar))if(v===t)delete dy.ar[k]; // a teacher who is away can't take an arrangement
+    try{await lvSave(sid,d,dy);toast('Saved')}catch(z){er.textContent='Could not save. Check the internet.';return}openLeave(sid,d)};
+  openD();
+}
 function openTT(sid){
   if(!canEdit(sid))return;ttListen(sid);
   $('dt').textContent='Time table · '+sname(sid);
-  $('dbody').innerHTML=`<div class="acts" style="margin-bottom:12px"><button class="pri" id="ttadd">+ Add class</button><button id="ttprn">Print / PDF</button></div>
+  const lvT=lvOf(sid,today()),lvN=TT.ready?lvNeed(lvT,ttList()):[],lvA=Object.keys(lvT.ab).length;
+  $('dbody').innerHTML=`${lvA?`<button class="banner" id="ttlvb" style="background:${lvN.every(x=>lvT.ar[x.id])?'#2f8a4a':'#d27a14'};margin-bottom:12px">${svg('clipboard').replace('<svg','<svg width="26" height="26"')}<div class="m"><b>Today: ${lvA} teacher${lvA===1?'':'s'} on leave / duty</b><small>${lvN.filter(x=>lvT.ar[x.id]).length} of ${lvN.length} classes arranged — tap to see</small></div></button>`:''}
+   <div class="acts" style="margin-bottom:12px"><button class="pri" id="ttadd">+ Add class</button><button id="ttprn">Print / PDF</button></div>
+   <div class="acts" style="margin-bottom:12px"><button id="ttlv">Leave &amp; arrangement</button></div>
    <div class="chips">${[['teacher','Teacher-wise'],['class','Class-wise'],['full','Full time table']].map(([k,n])=>`<button class="chip" data-ttv="${k}">${n}</button>`).join('')}</div><p class="err" id="tterr"></p><div id="ttbox"></div>`;
-  $('ttadd').onclick=()=>ttForm(sid);$('ttprn').onclick=ttPrint;
+  $('ttadd').onclick=()=>ttForm(sid);$('ttprn').onclick=ttPrint;$('ttlv').onclick=()=>openLeave(sid,today());if($('ttlvb'))$('ttlvb').onclick=()=>openLeave(sid,today());
   $('dbody').querySelectorAll('[data-ttv]').forEach(b=>b.onclick=()=>{ttV=b.dataset.ttv;ttFill()});ttFill();openD();
 }
 function ttGrid(L){ // rows = times, columns = classes
@@ -1334,7 +1411,8 @@ function ttFill(){
     bx.innerHTML=ks.map(k=>`<div class="sec">${esc(k)}</div><div class="list">${F.filter(x=>ttCls(x)===k).map(x=>row(x,ttSub(x),[ttWho(x)||x.tn+' – no longer in this school',ttWith(x)].filter(Boolean).join(' · '))).join('')}</div>`).join('')}
   else{const none=staff.filter(p=>TEACH.concat('VT').includes(p.desig)&&!L.some(x=>x.t===p.id)).map(p=>p.name).sort();const gone=L.filter(x=>!ttWho(x));
     bx.innerHTML=(gone.length?`<div class="sec" style="color:var(--acc)">Teacher no longer in this school: give these to someone else</div><div class="list">${gone.map(x=>row(x,ttCls(x)+' · '+ttSub(x),x.tn)).join('')}</div>`:'')+
-     staff.filter(p=>L.some(x=>x.t===p.id)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<div class="sec">${esc(p.name)}</div><div class="list">${L.filter(x=>x.t===p.id).map(x=>row(x,ttCls(x),ttSub(x))).join('')}</div>`).join('')+
+     (()=>{const dy=lvOf(TT.sid,today());return staff.filter(p=>L.some(x=>x.t===p.id||dy.ar[x.id]===p.id)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>{const ab=dy.ab[p.id];const ex=L.filter(x=>dy.ar[x.id]===p.id);
+       return `<div class="sec">${esc(p.name)}${ab?` <small style="color:var(--acc)">· ${esc(ab.type)} today</small>`:''}</div><div class="list">${L.filter(x=>x.t===p.id).map(x=>row(x,ttCls(x)+(dy.ar[x.id]?' → '+lvName(dy.ar[x.id])+' today':''),ttSub(x))).join('')}${ex.map(x=>row(x,'Today extra: '+ttCls(x),ttSub(x)+' · for '+lvName(x.t))).join('')}</div>`}).join('')})()+
      (none.length?`<p class="help" style="margin-top:14px"><b>No classes yet:</b> ${esc(none.join(', '))}</p>`:'')}
   bx.querySelectorAll('[data-tte]').forEach(b=>b.onclick=()=>ttForm(TT.sid,b.dataset.tte));
 }
@@ -1400,8 +1478,12 @@ const myTT=()=>{const m=meT();return m&&TT.sid===m.sid?ttList().filter(x=>x.t===
 function tTime(){$('dt').textContent='My time table';$('dbody').innerHTML='<div id="tmtt"></div>';ttListen(meT().sid);tTimeFill();openD()}
 function tTimeFill(){
   const bx=$('tmtt');if(!bx)return;if(TT.err){bx.innerHTML=`<div class="empty">${esc(TT.err)}</div>`;return}if(!TT.ready){bx.innerHTML='<div class="empty">Loading…</div>';return}
-  const L=myTT();if(!L.length){bx.innerHTML=empty('No classes yet','Your school has not added your classes to the time table.');return}
-  bx.innerHTML=`<p class="help" style="margin-top:0">Monday to Saturday · ${L.length} period${L.length===1?'':'s'} a day</p><div class="list">${L.map(x=>`<div class="row"><div class="m"><b>${esc(ttCls(x))}</b><small>${esc(ttSub(x))}</small></div><small style="white-space:nowrap;font-weight:600">${esc(ttWhen(x))}</small></div>`).join('')}</div>`;
+  const m=meT(),dy=lvOf(m.sid,today()),me_=dy.ab[m.id],ex=ttList().filter(x=>dy.ar[x.id]===m.id);
+  const L=myTT();if(!L.length&&!ex.length){bx.innerHTML=empty('No classes yet','Your school has not added your classes to the time table.');return}
+  const top=(me_?`<div class="box" style="margin-top:0"><h4>Today you are marked: ${esc(me_.type)}</h4><p class="help" style="margin:0">${me_.whole?'Whole day':esc(t12(me_.from)+' – '+t12(me_.to))}. Your classes are given to other teachers.</p></div>`:'')+
+    (ex.length?`<div class="sec" style="margin-top:0;color:var(--acc)">Extra classes today (arrangement)</div><div class="list">${ex.map(x=>`<div class="row"><div class="m"><b>${esc(ttCls(x))}</b><small>${esc(ttSub(x))} · for ${esc(lvName(x.t))}</small></div><small style="white-space:nowrap;font-weight:600">${esc(ttWhen(x))}</small></div>`).join('')}</div><div class="sec">My usual time table</div>`:'');
+  if(!L.length){bx.innerHTML=top;return}
+  bx.innerHTML=top+`<p class="help" style="margin-top:0">Monday to Saturday · ${L.length} period${L.length===1?'':'s'} a day</p><div class="list">${L.map(x=>`<div class="row"><div class="m"><b>${esc(ttCls(x))}</b><small>${esc(ttSub(x))}</small></div><small style="white-space:nowrap;font-weight:600">${esc(ttWhen(x))}</small></div>`).join('')}</div>`;
 }
 function tAssign(){const L=addlOf(meT().rec);$('dt').textContent='Additional assignments';$('dbody').innerHTML=L.length?`<div class="list">${L.map(a=>`<div class="row"><div class="av">${svg('clipboard').replace('<svg','<svg width="20" height="20"')}</div><div class="m"><b>${esc(a)}</b></div></div>`).join('')}</div><p class="help" style="margin-top:12px">Given by your school.</p>`:empty('No additional assignment','Your school has not given you any additional assignment.');openD()}
 function vTeach(){
