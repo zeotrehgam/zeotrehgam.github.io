@@ -186,6 +186,9 @@ main{padding-top:18px}
 .cxpk input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#d6336c}.cxav{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:color-mix(in srgb,#7048e8 15%,transparent);color:#7048e8}.cxpk.on .cxav{background:#d6336c;color:#fff}
 .cxbar{position:sticky;bottom:-1px;margin:14px -16px -16px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;z-index:3}.cxbar .sm{flex:1;font-size:13px;color:var(--mute)}.cxbar .sm b{color:var(--ink);font-size:15px}
 .cxbtn{border:0;border-radius:12px;height:44px;padding:0 16px;font:inherit;font-weight:700;background:#d6336c;color:#fff}.cxbtn.g{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.dmt{display:flex;justify-content:flex-end;margin:-4px 0 8px}.dmt button{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:7px 12px;font:inherit;font-size:13.5px;font-weight:600;color:#c8371e}
+.dmr{cursor:pointer}.dmr input{width:22px;height:22px;flex:none;accent-color:#c8371e;margin:0 2px}.dmr.on{background:color-mix(in srgb,#c8371e 8%,var(--panel));box-shadow:inset 3px 0 0 #c8371e}
+.dmbar{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px 8px 8px 14px;margin-top:10px;box-shadow:0 6px 24px #0000002e}.dmbar .sm{flex:1;font-size:13.5px}.dmbar button{height:42px;border-radius:12px;padding:0 14px;font:inherit;font-weight:700;border:1px solid var(--line);background:var(--bg)}.dmbar .go{background:#c8371e;color:#fff;border-color:#c8371e}.dmbar .go:disabled{opacity:.45}
 .cxa{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .cxt{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:10px;font:inherit;color:inherit;min-height:64px;min-width:0}
 .cxt i{font-style:normal;flex:none;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:19px;background:color-mix(in srgb,var(--tc) 15%,transparent)}
@@ -2642,6 +2645,10 @@ const reqFor=(r,s)=>(!r.cats||!r.cats.length||r.cats.includes(s?.cat))&&(!r.mg||
 const mgTxt=r=>r.mg==='Private'?'private':r.mg==='Govt'?'government':'';
 const openReqs=()=>S.info.filter(r=>!r.closed).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 const respOf=(rid,sid)=>S.infor.find(x=>x.id===rid+'_'+sid);
+const ISC=[['gen','Gender',[['B','Boys'],['G','Girls']]],['eco','Category',[['APL','APL'],['BPL','BPL'],['AAY','AAY']]],['cat','Category 2',[['ST','ST'],['RBA','RBA'],['OBC','OBC'],['General','General']]],['cwsn','CWSN',[['Yes','CWSN only'],['No','Non-CWSN only']]],['books','Books received',[['Yes','Received'],['No','Not received']]],['uni','Uniform received',[['Yes','Received'],['No','Not received']]]];
+const infoStuOk=(q,x)=>{if(!q)return false;const i=STUC.indexOf(x.cls);if(q.c1&&i<STUC.indexOf(q.c1))return false;if(q.c2&&i>STUC.indexOf(q.c2))return false;
+  return ISC.every(([k])=>!q[k]||(k==='cwsn'||k==='books'||k==='uni'?(q[k]==='Yes')===(x[k]==='Yes'):x[k]===q[k]))};
+const infoCrit=q=>{if(!q)return '';const a=[];if(q.c1||q.c2)a.push((q.c1?clsN(q.c1):'KG')+' to '+(q.c2?clsN(q.c2):'Class 12'));ISC.forEach(([k,l,o])=>{if(q[k])a.push((o.find(v=>v[0]===q[k])||[])[1]+(k==='eco'||k==='cat'?'':'')+(k==='eco'||k==='cat'?' ('+l+')':k==='books'||k==='uni'?' '+l.split(' ')[0].toLowerCase():''))});return a.join(' · ')||'All students'};
 const dueTxt=r=>r.due?`Last date ${fdate(r.due)}${r.due<today()?' (over)':''}`:'';
 function infoTile(){
   let badge='';
@@ -2655,7 +2662,7 @@ function openInfo(){
   const L=sid?openReqs().filter(r=>reqFor(r,sc)):openReqs();
   $('dt').textContent='Information';
   $('dbody').innerHTML=`${sid?'':`<div class="box" style="margin:0 0 12px"><p class="help" style="margin:0">To send information, log in with your school's UDISE code. <button id="inlog" style="margin-top:8px;display:block">School login</button></p></div>`}
-   ${L.length?`<div class="list">${L.map(r=>{const done=sid&&respOf(r.id,sid);return `<button class="row" data-inr="${esc(r.id)}"><div class="av" style="border-radius:50%;background:${done?'#e6f4ea':'#efe9ff'};color:${done?'#2f8a4a':'#7048e8'}">${svg(done?'check':'inbox')}</div><div class="m"><b>${esc(r.title)}</b><small>${esc([r.link?'Google Form / Sheet':(r.fields||[]).length+' questions',dueTxt(r),sid?(done?'Sent ✓':'Not sent yet'):''].filter(Boolean).join(' · '))}</small></div></button>`}).join('')}</div>`
+   ${L.length?`<div class="list">${L.map(r=>{const done=sid&&respOf(r.id,sid);return `<button class="row" data-inr="${esc(r.id)}"><div class="av" style="border-radius:50%;background:${done?'#e6f4ea':'#efe9ff'};color:${done?'#2f8a4a':'#7048e8'}">${svg(done?'check':'inbox')}</div><div class="m"><b>${esc(r.title)}</b><small>${esc([r.link?'Google Form / Sheet':(r.fields||[]).length?(r.fields||[]).length+' questions':'',r.stu?'student list':'',dueTxt(r),sid?(done?'Sent ✓':'Not sent yet'):''].filter(Boolean).join(' · '))}</small></div></button>`}).join('')}</div>`
    :`<div class="empty">No information has been asked for right now.</div>`}`;
   if($('inlog'))$('inlog').onclick=()=>openLogin('school');
   $('dbody').querySelectorAll('[data-inr]').forEach(b=>b.onclick=()=>sid?infoFill(b.dataset.inr):infoView(b.dataset.inr));
@@ -2668,28 +2675,85 @@ function infoView(rid){
    <div class="acts"><button id="inb">Back</button><button class="pri" id="inlog">School login</button></div>`;
   $('inb').onclick=openInfo;$('inlog').onclick=()=>openLogin('school');openD();
 }
-function infoFill(rid){
+async function infoFill(rid){
   const r=S.info.find(x=>x.id===rid);const sid=mySid();if(!r||!sid)return;
-  const prev=respOf(rid,sid);const v=prev?.ans||{};
+  const prev=respOf(rid,sid);const v=prev?.ans||{};const q=r.stu;
   $('dt').textContent=r.title;
+  let L=[];if(q){$('dbody').innerHTML='<div class="empty">Loading your students…</div>';openD();try{L=(STU[sid]||await stuLoad(sid))||[]}catch(x){$('dbody').innerHTML=`<div class="empty">${esc(stuErr(x))}</div><div class="acts"><button id="inb">Back</button></div>`;$('inb').onclick=openInfo;return}}
+  const okL=L.filter(x=>infoStuOk(q,x)).sort((a,b)=>STUC.indexOf(a.cls)-STUC.indexOf(b.cls)||String(a.sec||'').localeCompare(String(b.sec||''))||(num(a.roll)-num(b.roll))||a.name.localeCompare(b.name));
+  const sel={};(prev?.stu||[]).forEach(x=>{if(okL.some(y=>y.id===x.id))sel[x.id]={...(x.x||{})}});
+  const cols=q?.cols||[];let fc='all',fq='';
+  const inp='height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--panel);min-width:0';
   const fh=(f,i)=>{const k='q'+i,val=v[f.id]??'';const req=f.req?1:0;
     if(f.t==='yesno')return field({k,l:f.l,t:'select',o:[['','—'],['Yes','Yes'],['No','No']],req},val);
     return field({k,l:f.l,t:f.t==='long'?'textarea':f.t,req},val)};
+  const cs=STUC.filter(c=>okL.some(x=>x.cls===c));
   $('dbody').innerHTML=`${r.note?`<p style="white-space:pre-wrap;margin-top:0">${esc(r.note)}</p>`:''}
    ${r.due?`<p class="help" style="color:${r.due<today()?'#c8371e':'inherit'}">${esc(dueTxt(r))}</p>`:''}
-   ${prev?`<p class="help" style="color:#2f8a4a;font-weight:600">✓ Sent on ${esc(new Date(prev.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))}${r.link?'':' — you can change and send again'}</p>`:''}
+   ${prev?`<div style="display:flex;gap:10px;align-items:center;border-radius:14px;padding:10px 12px;margin:6px 0 10px;background:color-mix(in srgb,#2f8a4a 9%,var(--panel));border:1px solid var(--line)"><div style="flex:1"><b style="color:#2f8a4a">✓ Sent on ${esc(new Date(prev.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))}</b><small class="help" style="display:block;margin:0">${r.link?'':'You can change and send again'}</small></div><button type="button" class="cxbtn" id="inlet" style="height:40px;font-size:14px;background:#1971c2">🖨 Letter</button></div>`:''}
    <form id="inf">
    ${/^https:\/\//i.test(r.link||'')?`<a href="${esc(r.link)}" target="_blank" rel="noopener" style="display:block;text-align:center;background:#0f9d58;color:#fff;font-weight:700;padding:13px;border-radius:14px;text-decoration:none;margin:6px 0 10px">Open the form / sheet ›</a><p class="help">Fill it there, then come back and tap <b>I have sent it</b> so the Zonal Office knows.</p>`:''}
    ${(r.fields||[]).map(fh).join('')}
+   ${q?`<div class="cxs" style="margin-top:14px"><i style="background:#7048e8">👩‍🎓</i>Students<span id="inn" style="color:#7048e8"></span></div>
+    <div style="border-radius:12px;padding:8px 12px;margin-bottom:8px;background:color-mix(in srgb,#7048e8 9%,var(--panel));font-size:13.5px"><b>Who to choose:</b> ${esc(infoCrit(q))}${q.max?` · up to ${q.max}`:''}<br><small class="help" style="margin:0">${okL.length} of your ${L.length} enrolled students match</small></div>
+    ${okL.length?`<div style="display:flex;gap:6px;margin-bottom:8px"><select id="infc" style="${inp};flex:0 0 36%"><option value="all">All classes</option>${cs.map(c=>`<option value="${c}">${clsN(c)}</option>`).join('')}</select><input id="infq" type="search" placeholder="Search name or roll no." style="${inp};flex:1"><button type="button" id="infa" style="${inp};flex:none;font-weight:600">All</button></div><div id="insl"></div>`
+     :`<div class="empty" style="padding:14px">${L.length?'None of your enrolled students match these conditions.':'No students are enrolled for your school yet. Add them under Students first.'}</div>`}`:''}
    ${field({k:'inrem',l:'Remarks (optional)',t:'textarea'},prev?.rem||'')}
    <p class="err" id="inerr"></p>
-   <div class="acts"><button type="button" id="inb">Back</button><button class="pri">${r.link&&!(r.fields||[]).length?'I have sent it':prev?'Send again':'Send'}</button></div></form>`;
+   <div class="acts"><button type="button" id="inb">Back</button><button class="pri">${r.link&&!(r.fields||[]).length&&!q?'I have sent it':prev?'Send again':'Send'}</button></div></form>`;
+  const cnt=()=>{if($('inn'))$('inn').textContent=Object.keys(sel).length+(q.max?'/'+q.max:'')+' selected'};
+  const draw=()=>{if(!$('insl'))return;const qq=fq.trim().toLowerCase();const H=okL.filter(x=>(fc==='all'||x.cls===fc)&&(!qq||x.name.toLowerCase().includes(qq)||String(x.roll||'')===qq));
+    $('insl').innerHTML=H.map(x=>{const on=x.id in sel;return `<div class="cxpk ${on?'on':''}" style="flex-wrap:wrap;--x:1"><label style="display:flex;gap:10px;align-items:center;flex:1;min-width:100%"><input type="checkbox" data-isu="${esc(x.id)}" ${on?'checked':''} style="accent-color:#7048e8"><div class="cxav">${esc(ini(x.name))}</div><span style="flex:1"><b style="font-weight:600">${esc(x.name)}</b><br><small style="color:var(--mute)">${esc([clsN(x.cls)+(x.sec?' '+x.sec:''),x.roll&&'Roll '+x.roll,GEN[x.gen],x.eco,x.cat,x.cwsn==='Yes'&&'CWSN'].filter(Boolean).join(' · '))}</small></span></label>
+      ${on&&cols.length?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%;margin-top:6px">${cols.map(c=>c.t==='yesno'?`<select data-isx="${esc(x.id)}|${c.id}" style="${inp}"><option value="">${esc(c.l)}…</option>${['Yes','No'].map(o=>`<option ${sel[x.id][c.id]===o?'selected':''}>${o}</option>`).join('')}</select>`:`<input data-isx="${esc(x.id)}|${c.id}" ${c.t==='number'?'inputmode="decimal"':''} value="${esc(sel[x.id][c.id]??'')}" placeholder="${esc(c.l)}" style="${inp}">`).join('')}</div>`:''}</div>`}).join('')||'<div class="empty" style="padding:14px">No student matches.</div>';
+    $('insl').querySelectorAll('[data-isu]').forEach(c=>c.onchange=()=>{const id=c.dataset.isu;if(c.checked)sel[id]=sel[id]||{};else delete sel[id];cnt();draw()});
+    $('insl').querySelectorAll('[data-isx]').forEach(c=>c.oninput=c.onchange=()=>{const [id,k]=c.dataset.isx.split('|');sel[id][k]=c.value})};
+  if(q){draw();cnt();
+    if($('infc'))$('infc').onchange=()=>{fc=$('infc').value;draw()};
+    if($('infq'))$('infq').oninput=()=>{fq=$('infq').value;draw()};
+    if($('infa'))$('infa').onclick=()=>{const qq=fq.trim().toLowerCase();const H=okL.filter(x=>(fc==='all'||x.cls===fc)&&(!qq||x.name.toLowerCase().includes(qq)));const all=H.every(x=>x.id in sel);H.forEach(x=>{if(all)delete sel[x.id];else sel[x.id]=sel[x.id]||{}});cnt();draw()}}
   $('inb').onclick=openInfo;
+  if($('inlet'))$('inlet').onclick=()=>infoLetter(r,sid,respOf(rid,sid),STU[sid],$('inerr'));
   $('inf').onsubmit=e=>{e.preventDefault();const ans={};
     for(const [i,f] of (r.fields||[]).entries()){const x=$('f_q'+i).value.trim();if(f.req&&!x){$('inerr').textContent='Please answer: '+f.l;return}ans[f.id]=f.t==='number'&&x!==''?num(x):x}
     if(r.closed){$('inerr').textContent='This request has been closed by the Zonal Office.';return}
-    save('infor',{id:rid+'_'+sid,req:rid,school:sid,ans,rem:$('f_inrem').value.trim(),at:new Date().toISOString()});toast('Sent to Zonal Office');openInfo()};
+    let stu;if(q){stu=okL.filter(x=>x.id in sel).map(x=>({id:x.id,name:x.name,cls:x.cls,sec:x.sec||'',gen:x.gen||'',x:Object.fromEntries(cols.map(c=>[c.id,String(sel[x.id][c.id]??'').trim()]))}));
+      if(q.max&&stu.length>q.max){$('inerr').textContent=`Only ${q.max} students can be sent. You have ticked ${stu.length}.`;return}
+      if(!stu.length&&!confirm('You have not ticked any student. Send “no student matches” to the Zonal Office?'))return}
+    const rec={id:rid+'_'+sid,req:rid,school:sid,ans,rem:$('f_inrem').value.trim(),at:new Date().toISOString()};if(q)rec.stu=stu;
+    save('infor',rec);toast('Sent to Zonal Office');infoFill(rid)};
   openD();
+}
+/* the school's reply as a printable letter, on the school's heading */
+function infoLetter(r,sid,x,SL,er){
+  const s=school(sid);if(!s||!x){if(er)er.textContent='Send the information first.';return}
+  const det=id=>(SL||[]).find(y=>y.id===id)||{};const q=r.stu,cols=q?.cols||[];
+  const dt=new Date(x.at).toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'});
+  const head=s.staff?null:S.staff.find(y=>y.school===sid&&/principal|headmaster|head teacher|incharge/i.test(y.desig||''));
+  const hoi=s.head||head?.name||'';
+  const St=x.stu||[];
+  const showEco=!!(q&&(q.eco||St.some(y=>det(y.id).eco))),showCat=!!(q&&(q.cat||St.some(y=>det(y.id).cat))),showCw=!!(q&&q.cwsn);
+  const css=`@page{size:A4;margin:14mm 14mm 16mm}body{font:14px/1.5 Georgia,'Times New Roman',serif;color:#111;margin:0 auto;max-width:182mm;padding:10px}
+   .bar{position:sticky;top:0;background:#fff;padding:8px 0;text-align:right}.bar button{font:600 14px system-ui;padding:8px 16px;border-radius:10px;border:0;background:#1971c2;color:#fff}@media print{.bar{display:none}}
+   .lh{text-align:center;border-bottom:3px double #1b3a6b;padding-bottom:8px;margin-bottom:10px}.lh h1{margin:0;font-size:22px;letter-spacing:.5px;color:#1b3a6b;text-transform:uppercase}.lh p{margin:2px 0 0;font:12.5px system-ui,Arial,sans-serif;color:#333}
+   .rw{display:flex;justify-content:space-between;margin:10px 0}.to p{margin:0}.sj{margin:12px 0}.sj b{text-decoration:underline}
+   table{width:100%;border-collapse:collapse;margin:8px 0;font:12.5px/1.35 system-ui,Arial,sans-serif}th,td{border:1px solid #555;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eef2f8}td.n{text-align:center;width:28px}
+   .sg{margin-top:46px;display:flex;justify-content:space-between;align-items:flex-end}.sg .r{text-align:center;min-width:220px}.seal{width:80px;height:80px;border:1.5px dashed #999;border-radius:50%;display:grid;place-items:center;color:#999;font:10px system-ui}
+   .cert{margin-top:12px;font-style:italic}`;
+  const qa=(r.fields||[]).map((f,i)=>`<tr><td class="n">${i+1}</td><td>${esc(f.l)}</td><td><b>${esc(x.ans?.[f.id]??'—')}</b></td></tr>`).join('');
+  const sh=[['S. No.'],['Name of student'],['Guardian'],['Class'],['Roll No.'],['Gender'],...(showEco?[['Category']]:[]),...(showCat?[['Category 2']]:[]),...(showCw?[['CWSN']]:[]),['Date of birth'],['Adm. No.'],...cols.map(c=>[c.l])];
+  const srow=(y,i)=>{const d=det(y.id);return `<tr><td class="n">${i+1}</td><td>${esc(y.name)}</td><td>${esc(d.fa||'')}</td><td>${esc(clsN(y.cls)+(y.sec?' '+y.sec:''))}</td><td>${esc(d.roll||'')}</td><td>${esc(GEN[y.gen]||'')}</td>${showEco?`<td>${esc(d.eco||'')}</td>`:''}${showCat?`<td>${esc(d.cat||'')}</td>`:''}${showCw?`<td>${esc(d.cwsn||'')}</td>`:''}<td>${d.dob?esc(fdate(d.dob)):''}</td><td>${esc(d.adm||'')}</td>${cols.map(c=>`<td>${esc(y.x?.[c.id]??'')}</td>`).join('')}</tr>`};
+  const body=`<div class="lh"><h1>${esc(s.name)}</h1><p>${esc([s.village,'Zone Trehgam, District Kupwara'].filter(Boolean).join(', '))}</p><p>${esc([s.udise&&'UDISE: '+s.udise,s.phone&&'Phone: '+s.phone,s.email&&'Email: '+s.email].filter(Boolean).join('  |  '))}</p></div>
+   <div class="rw"><span>No. ______________</span><span>Dated: ${esc(dt)}</span></div>
+   <div class="to"><p>To</p><p style="margin-left:28px"><b>The Zonal Education Officer,</b></p><p style="margin-left:28px">Trehgam.</p></div>
+   <p class="sj"><b>Subject:</b> Submission of information regarding “${esc(r.title)}”.</p>
+   <p>Sir,</p>
+   <p>With reference to the subject cited above${r.at?` and your request dated ${esc(new Date(r.at).toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'}))}`:''}, the required information in respect of this institution is submitted as under:</p>
+   ${qa?`<table><thead><tr><th>S. No.</th><th>Particulars</th><th>Information</th></tr></thead><tbody>${qa}</tbody></table>`:''}
+   ${q?`<p style="margin:12px 0 4px"><b>List of students</b> (${esc(infoCrit(q))}): ${St.length}</p>${St.length?`<table><thead><tr>${sh.map(h=>`<th>${esc(h[0])}</th>`).join('')}</tr></thead><tbody>${St.map(srow).join('')}</tbody></table>`:'<p><i>No student of this institution falls under the above conditions.</i></p>'}`:''}
+   ${x.rem?`<p><b>Remarks:</b> ${esc(x.rem)}</p>`:''}
+   <p class="cert">Certified that the above information is correct as per the records of the institution.</p>
+   <div class="sg"><div class="seal">School seal</div><div class="r"><div style="border-top:1px solid #111;padding-top:4px"><b>Head of Institution</b></div>${hoi?esc(hoi)+'<br>':''}${esc(s.name)}</div></div>`;
+  trOpen(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.name+' - '+r.title)}</title><style>${css}</style></head><body><div class="bar"><button onclick="print()">Print / Save as PDF</button></div>${body}</body></html>`,er);
 }
 function openInfoAdmin(){
   if(!isAdmin())return;
@@ -2716,6 +2780,16 @@ function infoEdit(rid){
    <p class="help" style="margin-top:-6px">Paste a Google Form or Google Sheet link if you collect it there. Make sure the sheet is shared so schools can edit it.</p>
    <div class="sec">Questions for schools ${has?'<small class="help">(some schools already replied — changing questions may leave old answers unmatched)</small>':''}</div>
    <div id="iflds"></div><button type="button" id="iadd" style="margin:6px 0 12px">+ Add question</button>
+   <div class="sec">List of students (optional)</div>
+   <label style="display:flex;gap:10px;align-items:flex-start;font-size:15px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)"><input type="checkbox" id="isel" ${r0?.stu?'checked':''} style="width:20px;height:20px;flex:none;margin-top:2px"><span><b>Schools must pick students</b><br><small class="help" style="margin:0">They choose from their enrolled students who match the conditions below</small></span></label>
+   <div id="istu" ${r0?.stu?'':'hidden'} style="border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:10px 12px;margin-top:-8px;background:var(--bg)">
+    <div class="two">${field({k:'isc1',l:'Classes from',t:'select',o:[['','Any'],...STUC.map(c=>[c,clsN(c)])]},r0?.stu?.c1||'')}${field({k:'isc2',l:'to',t:'select',o:[['','Any'],...STUC.map(c=>[c,clsN(c)])]},r0?.stu?.c2||'')}</div>
+    <div class="two">${ISC.map(([k,l,o])=>field({k:'is'+k,l,t:'select',o:[['','Any'],...o]},r0?.stu?.[k]||'')).join('')}</div>
+    ${field({k:'ismax',l:'Most students per school (optional)',t:'number'},r0?.stu?.max||'')}
+    <p class="help" style="margin:4px 0 6px"><b>Extra details for each student</b> (optional), e.g. “Marks %” or “Bank account opened?”</p>
+    <div id="iscols"></div><button type="button" id="iscadd" style="margin:4px 0 6px">+ Add detail</button>
+    <p class="help" style="margin:4px 0 0">Answers can be seen by anyone with the app link. Don't ask for Aadhaar, bank or phone numbers here.</p>
+   </div>
    <p class="err" id="ierr"></p>
    <div class="acts">${r0?'<button type="button" class="dan" id="idel">Delete</button>':''}<button type="button" id="ican">Cancel</button><button class="pri">${r0?'Save':'Send to schools'}</button></div></form>`;
   const drawF=()=>{$('iflds').innerHTML=fields.map((f,i)=>`<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;background:var(--bg)">
@@ -2728,15 +2802,24 @@ function infoEdit(rid){
     $('iflds').querySelectorAll('[data-fr]').forEach(x=>x.onchange=()=>fields[+x.dataset.fr].req=x.checked);
     $('iflds').querySelectorAll('[data-frm]').forEach(x=>x.onclick=()=>{fields.splice(+x.dataset.frm,1);drawF()})};
   drawF();
+  let scols=(r0?.stu?.cols||[]).map(c=>({...c}));
+  const drawC=()=>{$('iscols').innerHTML=scols.map((c,i)=>`<div style="display:flex;gap:6px;margin-bottom:6px"><input data-scl="${i}" value="${esc(c.l)}" placeholder="Detail ${i+1}" style="flex:1;min-width:0;height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--panel)"><select data-sct="${i}" style="height:40px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">${[['text','Text'],['number','Number'],['yesno','Yes / No']].map(([k,n])=>`<option value="${k}" ${c.t===k?'selected':''}>${n}</option>`).join('')}</select><button type="button" data-scx="${i}" aria-label="Remove detail" style="width:40px;border-radius:10px;color:#c8371e">×</button></div>`).join('');
+    $('iscols').querySelectorAll('[data-scl]').forEach(x=>x.oninput=()=>scols[+x.dataset.scl].l=x.value);
+    $('iscols').querySelectorAll('[data-sct]').forEach(x=>x.onchange=()=>scols[+x.dataset.sct].t=x.value);
+    $('iscols').querySelectorAll('[data-scx]').forEach(x=>x.onclick=()=>{scols.splice(+x.dataset.scx,1);drawC()})};
+  drawC();
+  $('isel').onchange=()=>$('istu').hidden=!$('isel').checked;
+  $('iscadd').onclick=()=>{scols.push({id:uid(),l:'',t:'text'});drawC();$('iscols').querySelector(`[data-scl="${scols.length-1}"]`)?.focus()};
   $('iadd').onclick=()=>{fields.push({id:uid(),l:'',t:'number',req:true});drawF();$('iflds').querySelector(`[data-fl="${fields.length-1}"]`)?.focus()};
   $('ican').onclick=r0?()=>infoResults(rid):openInfoAdmin;
   if($('idel'))$('idel').onclick=()=>confirmD('Delete request',`“${esc(r0.title)}” and all answers sent for it will be removed for everyone.`,'Delete',async()=>{const rs=S.infor.filter(x=>x.req===rid);await remove('info',rid);for(const x of rs)await remove('infor',x.id);toast('Deleted');openInfoAdmin()},()=>infoEdit(rid));
   $('ief').onsubmit=e=>{e.preventDefault();const v=k=>$('f_'+k).value.trim();
     const link=v('ilink');fields=fields.filter(f=>f.l.trim()).map(f=>({...f,l:f.l.trim()}));
     if(link&&!/^https:\/\//i.test(link)){$('ierr').textContent='The link must start with https://';return}
-    if(!link&&!fields.length){$('ierr').textContent='Add at least one question, or a Google Form / Sheet link.';drawF();return}
+    let stu=null;if($('isel').checked){let c1=v('isc1'),c2=v('isc2');if(c1&&c2&&STUC.indexOf(c1)>STUC.indexOf(c2))[c1,c2]=[c2,c1];stu={c1,c2,max:num(v('ismax'))||0,cols:scols.filter(c=>c.l.trim()).map(c=>({...c,l:c.l.trim()}))};ISC.forEach(([k])=>stu[k]=v('is'+k))}
+    if(!link&&!fields.length&&!stu){$('ierr').textContent='Add at least one question, a student list, or a Google Form / Sheet link.';drawF();return}
     const c=v('icat');
-    save('info',{...(r0||{}),id:r0?.id||uid(),title:v('ititle'),note:v('inote'),due:v('idue'),cats:c==='all'?[]:[c],mg:v('img')||'all',link,fields,at:r0?.at||new Date().toISOString(),closed:r0?.closed||false});
+    save('info',{...(r0||{}),id:r0?.id||uid(),title:v('ititle'),note:v('inote'),due:v('idue'),cats:c==='all'?[]:[c],mg:v('img')||'all',link,fields,stu,at:r0?.at||new Date().toISOString(),closed:r0?.closed||false});
     toast(r0?'Saved':'Sent — schools will see it under Information');r0?infoResults(rid):openInfoAdmin()};
   openD();
 }
@@ -2748,19 +2831,26 @@ function infoResults(rid,tab){
   const r=S.info.find(x=>x.id===rid);if(!r)return openInfoAdmin();tab=tab||'sent';
   const rows=infoRows(r);const sent=rows.filter(o=>o.x),pend=rows.filter(o=>!o.x);
   $('dt').textContent=r.title;
-  const ansH=(x)=>(r.fields||[]).map(f=>`<div style="font-size:14px;margin:3px 0"><span class="help" style="margin:0">${esc(f.l)}${/[?:]$/.test(f.l)?'':':'}</span> <b>${esc(x.ans?.[f.id]??'—')}</b></div>`).join('')+(x.rem?`<div style="font-size:14px;margin:3px 0"><span class="help" style="margin:0">Remarks:</span> ${esc(x.rem)}</div>`:'');
+  const stH=x=>r.stu?`<div style="font-size:14px;margin:4px 0"><span class="help" style="margin:0">Students (${(x.stu||[]).length}):</span> ${(x.stu||[]).map(y=>esc(y.name)+' ('+esc(clsN(y.cls)+(y.sec?' '+y.sec:''))+')').join(', ')||'none match'}</div>`:'';
+  const ansH=(x)=>stH(x)+(r.fields||[]).map(f=>`<div style="font-size:14px;margin:3px 0"><span class="help" style="margin:0">${esc(f.l)}${/[?:]$/.test(f.l)?'':':'}</span> <b>${esc(x.ans?.[f.id]??'—')}</b></div>`).join('')+(x.rem?`<div style="font-size:14px;margin:3px 0"><span class="help" style="margin:0">Remarks:</span> ${esc(x.rem)}</div>`:'');
   const tot=(r.fields||[]).filter(f=>f.t==='number').map(f=>[f.l,sent.reduce((a,o)=>a+num(o.x.ans?.[f.id]),0)]);
   $('dbody').innerHTML=`${r.note?`<p class="help" style="margin-top:0;white-space:pre-wrap">${esc(r.note)}</p>`:''}
    <p class="help">${esc([dueTxt(r),'For '+[r.cats?.length?catName(r.cats[0]):'all',mgTxt(r)].filter(Boolean).join(' ')+' schools',r.link?'Uses a Google link':''].filter(Boolean).join(' · '))}${r.closed?' · <b style="color:#c8371e">Closed</b>':''}</p>
    ${r.link&&/^https:\/\//i.test(r.link)?`<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Open the Google Form / Sheet ›</a></p>`:''}
+   ${r.stu?`<p class="help" style="margin:4px 0">👩‍🎓 Students asked for: <b>${esc(infoCrit(r.stu))}</b> · ${sent.reduce((a,o)=>a+(o.x.stu||[]).length,0)} sent so far</p>`:''}
    ${tot.length&&sent.length?`<div class="box" style="margin-top:0"><h4>Totals from ${sent.length} school${sent.length===1?'':'s'}</h4>${tot.map(([l,t])=>`<div style="font-size:14px">${esc(l)}: <b>${t.toLocaleString('en-IN')}</b></div>`).join('')}</div>`:''}
    <div class="chips" style="margin-top:12px"><button class="chip" data-irt="sent" aria-pressed="${tab==='sent'}">Sent<i>${sent.length}</i></button><button class="chip" data-irt="pend" aria-pressed="${tab==='pend'}">Not sent<i>${pend.length}</i></button></div>
-   <div>${tab==='sent'?(sent.length?sent.map(({s,x})=>`<div style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;background:var(--panel)"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(s.name)}</b><small class="help" style="margin:0;white-space:nowrap">${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}</small></div>${ansH(x)}</div>`).join(''):'<div class="empty">No school has sent it yet.</div>')
+   <div>${tab==='sent'?(sent.length?sent.map(({s,x})=>`<div style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;background:var(--panel)"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(s.name)}</b><small class="help" style="margin:0;white-space:nowrap">${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}</small></div>${ansH(x)}<button type="button" data-irl="${esc(s.id)}" style="margin-top:6px;font-size:13px;padding:5px 12px;border-radius:9px">🖨 School's letter</button></div>`).join(''):'<div class="empty">No school has sent it yet.</div>')
      :(pend.length?`<div class="list">${pend.map(({s})=>`<div class="row"><div class="m"><b>${esc(s.name)}</b><small>${esc([s.udise&&'UDISE '+s.udise,s.head].filter(Boolean).join(' · '))}</small></div>${s.phone?`<a href="tel:${esc(String(s.phone).replace(/[^0-9+]/g,''))}" style="text-decoration:none;font-weight:600">📞</a>`:''}</div>`).join('')}</div>`:'<div class="empty">All schools have sent it.</div>')}</div>
    <p class="err" id="irerr"></p>
-   <div class="acts" style="margin-top:12px;flex-wrap:wrap"><button id="irback">Back</button><button id="iredit">Edit</button><button id="irclose">${r.closed?'Reopen':'Close'}</button><button class="pri" id="irdl">Download</button></div>`;
+   <div class="acts" style="margin-top:12px;flex-wrap:wrap"><button id="irback">Back</button><button id="iredit">Edit</button><button id="irclose">${r.closed?'Reopen':'Close'}</button><button class="pri" id="irdl">Download</button>${r.stu?'<button class="pri" id="irds">Download students</button>':''}</div>`;
   $('dbody').querySelectorAll('[data-irt]').forEach(b=>b.onclick=()=>infoResults(rid,b.dataset.irt));
   $('irback').onclick=openInfoAdmin;$('iredit').onclick=()=>infoEdit(rid);
+  let ALL=null;const allStu=async()=>{if(ALL)return ALL;try{ALL=await FB.stuAll()}catch(e){ALL={}}return ALL};
+  $('dbody').querySelectorAll('[data-irl]').forEach(b=>b.onclick=async()=>{const sid=b.dataset.irl;const A=await allStu();infoLetter(r,sid,respOf(rid,sid),A[sid]||[],$('irerr'))});
+  if($('irds'))$('irds').onclick=async()=>{if(!dls){$('irerr').textContent='Download is not available here.';return}const A=await allStu();const cols=r.stu.cols||[];const rows2=[];
+    sent.forEach(({s,x})=>(x.stu||[]).forEach(y=>{const d=(A[s.id]||[]).find(z=>z.id===y.id)||{};rows2.push([s.name,s.udise,y.name,d.fa||'',clsN(y.cls),y.sec||'',d.roll||'',GEN[y.gen]||'',d.eco||'',d.cat||'',d.cwsn||'',d.dob||'',d.adm||'',...cols.map(c=>y.x?.[c.id]??'')])}));
+    try{await dls.save({filename:('Zone Trehgam - '+r.title.replace(/[^A-Za-z0-9 ]/g,'').trim().slice(0,50)+' - students - '+today()+'.csv').replace(/ +/g,' '),data:toCsv(['School','UDISE','Student','Guardian','Class','Section','Roll No.','Gender','Category','Category 2','CWSN','Date of birth','Adm. No.',...cols.map(c=>c.l)],rows2)});toast('Downloaded')}catch(x){$('irerr').textContent=x&&x.code==='declined'?'Download cancelled.':'Could not download.'}};
   $('irclose').onclick=()=>{save('info',{...r,closed:!r.closed});toast(r.closed?'Reopened':'Closed — schools can no longer send');infoResults(rid,tab)};
   $('irdl').onclick=async()=>{const cols=['School','UDISE','Sub-section','HOI','Phone','Status','Sent on',...(r.fields||[]).map(f=>f.l),'Remarks'];
     const data=toCsv(cols,rows.map(({s,x})=>[s.name,s.udise,catName(s.cat),s.head,s.phone,x?'Sent':'Not sent',x?new Date(x.at).toLocaleString('en-IN'):'',...(r.fields||[]).map(f=>x?.ans?.[f.id]??''),x?.rem||'']));
@@ -2855,21 +2945,32 @@ async function openStuds(sid,back){
   try{await stuLoad(sid)}catch(x){$('dbody').innerHTML=`<div class="empty">${esc(stuErr(x))}</div>${back?'<div class="acts"><button id="stb">Back</button></div>':''}`;if($('stb'))$('stb').onclick=back;return}
   if(!stuOk(sid))return;stuList(sid,back);
 }
-function stuList(sid,back){
-  const s=school(sid),L=STU[sid]||[];const me=()=>stuList(sid,back);const cs=STUC.filter(c=>L.some(x=>x.cls===c));if(stuF.cls!=='all'&&!cs.includes(stuF.cls))stuF.cls='all';
+function stuList(sid,back,dm){
+  const s=school(sid),L=STU[sid]||[];const me=()=>stuList(sid,back,dm);const dsel=dm||null;const cs=STUC.filter(c=>L.some(x=>x.cls===c));if(stuF.cls!=='all'&&!cs.includes(stuF.cls))stuF.cls='all';
   const n=g=>L.filter(x=>x.gen===g).length;
   $('dt').textContent='Students · '+s.name;
   $('dbody').innerHTML=`<div class="stats" style="margin-bottom:12px"><div class="stat hi"><b>${L.length}</b><span>Students</span></div><div class="stat"><b>${n('B')} / ${n('G')}</b><span>Male / Female</span></div><div class="stat"><b>${L.filter(x=>x.books==='Yes').length}</b><span>Books received</span></div><div class="stat"><b>${L.filter(x=>x.uni==='Yes').length}</b><span>Uniform received</span></div></div>
    <div class="acts" style="margin-bottom:12px"><button id="stbk">Bulk add</button><button class="pri" id="stn">+ Add student</button></div>
    <div class="chips">${[['all','All',L.length],...cs.map(c=>[c,clsN(c),L.filter(x=>x.cls===c).length])].map(([k,l,c])=>`<button class="chip" data-stc="${k}" aria-pressed="${stuF.cls===k}">${l}<i>${c}</i></button>`).join('')}</div>
-   <input class="search" id="stq" type="search" placeholder="Search name, father, admission no." value="${esc(stuF.q)}"><div class="list" id="stl"></div><p class="help" id="stm" style="margin-top:8px"></p>
+   <input class="search" id="stq" type="search" placeholder="Search name, father, admission no." value="${esc(stuF.q)}">${L.length&&!dsel?'<div class="dmt"><button id="stdm">🗑 Select to delete</button></div>':''}<div class="list" id="stl"></div><p class="help" id="stm" style="margin-top:8px"></p>
+   ${dsel?'<div class="dmbar"><div class="sm" id="stdn"></div><button id="stda">All</button><button id="stdx">Cancel</button><button class="go" id="stdg">Delete</button></div>':''}
    <div class="acts" style="margin-top:12px">${back?'<button id="stb">Back</button>':''}<button id="std">Download list</button></div>
    <p class="help" style="margin-top:12px">Only this school and the admin can see these names.</p>`;
   const hits=()=>L.filter(x=>(stuF.cls==='all'||x.cls===stuF.cls)&&stuHit(x,stuF.q.toLowerCase())).sort(stuSort);
-  const fill=()=>{const H=hits();$('stl').innerHTML=H.length?H.slice(0,200).map(x=>`<button class="row" data-sti="${esc(x.id)}"><div class="av">${esc(ini(x.name))}</div><div class="m"><b>${esc(x.name)}</b><small>${esc(stuLine(x))}</small></div>›</button>`).join(''):`<div class="empty">${L.length?'No student matches.':'No students added yet.'}</div>`;
+  const dsync=()=>{if(!dsel)return;$('stdn').innerHTML=`<b>${dsel.size}</b> selected`;$('stdg').disabled=!dsel.size};
+  const fill=()=>{const H=hits();const inner=x=>`<div class="av">${esc(ini(x.name))}</div><div class="m"><b>${esc(x.name)}</b><small>${esc(stuLine(x))}</small></div>`;
+    $('stl').innerHTML=H.length?H.slice(0,200).map(x=>dsel?`<label class="row dmr${dsel.has(x.id)?' on':''}"><input type="checkbox" data-sdl="${esc(x.id)}" ${dsel.has(x.id)?'checked':''}>${inner(x)}</label>`:`<button class="row" data-sti="${esc(x.id)}">${inner(x)}›</button>`).join(''):`<div class="empty">${L.length?'No student matches.':'No students added yet.'}</div>`;
+    if(dsel){$('stl').querySelectorAll('[data-sdl]').forEach(c=>c.onchange=()=>{c.checked?dsel.add(c.dataset.sdl):dsel.delete(c.dataset.sdl);c.closest('.dmr').classList.toggle('on',c.checked);dsync()});dsync()}
     $('stm').textContent=H.length>200?`Showing the first 200 of ${H.length}. Choose a class or search to see the others.`:'';
     $('stl').querySelectorAll('[data-sti]').forEach(b=>b.onclick=()=>stuForm(sid,L.find(x=>x.id===b.dataset.sti),me))};
   $('stq').oninput=e=>{stuF.q=e.target.value;fill()};fill();
+  if($('stdm'))$('stdm').onclick=()=>stuList(sid,back,new Set());
+  if(dsel){$('stdx').onclick=()=>stuList(sid,back);
+    $('stda').onclick=()=>{const H=hits().slice(0,200).map(x=>x.id);const all=H.every(i=>dsel.has(i));H.forEach(i=>all?dsel.delete(i):dsel.add(i));fill()};
+    $('stdg').onclick=()=>{const D=L.filter(x=>dsel.has(x.id));if(!D.length)return;
+      const go=async()=>{try{await stuSave(sid,X=>X.filter(y=>!dsel.has(y.id)));toast(`${D.length} student${D.length===1?'':'s'} deleted`);stuList(sid,back)}catch(e){toast(stuErr(e));stuList(sid,back,dsel)}};
+      const msg=`<p style="margin-top:0">${D.length===1?'This student':'These '+D.length+' students'} will be removed from ${esc(s.name)}:</p><ul style="margin:0 0 8px;padding-left:20px">${D.slice(0,12).map(x=>`<li><b>${esc(x.name)}</b> · ${esc(clsN(x.cls))}${x.sec?' '+esc(x.sec):''}</li>`).join('')}${D.length>12?`<li>…and ${D.length-12} more</li>`:''}</ul><p style="margin:0"><b style="color:#c8371e">This can't be undone.</b></p>`;
+      if(D.length>3)typeConfirm(`Delete ${D.length} students`,msg,'DELETE','Delete',go);else confirmD(`Delete ${D.length===1?'student':D.length+' students'}`,msg,'Delete',go,()=>stuList(sid,back,dsel))}}
   $('dbody').querySelectorAll('[data-stc]').forEach(b=>b.onclick=()=>{stuF.cls=b.dataset.stc;me()});
   $('stn').onclick=()=>stuForm(sid,null,me);$('stbk').onclick=()=>stuBulk(sid,me);$('std').onclick=()=>stuDl(hits().map(x=>stuRow(s,x)),s.name);
   if($('stb'))$('stb').onclick=back;openD();
@@ -3365,6 +3466,39 @@ function vMdm(){
   ${Object.keys(by).length?Object.entries(by).map(([d,ms])=>`<div class="sec">${fdate(d)} · ${ms.reduce((a,m)=>a+num(m.served),0)} meals</div><div class="list">${ms.map(mdmRow).join('')}</div>`).join(''):`<div class="list">${empty('No MDM reports this month','Tap “Report” to add the daily mid-day meal figures.')}</div>`}`;
 }
 
+/* ---------- select-to-delete (schools, staff) ---------- */
+const DM={on:null,sel:new Set()};
+const dmTool=(kind,lbl)=>DM.on===kind?'':`<div class="dmt"><button data-dm="${kind}">🗑 ${lbl}</button></div>`;
+const dmBar=kind=>DM.on!==kind?'':`<div class="dmbar"><div class="sm" id="dmn"><b>${DM.sel.size}</b> selected</div><button data-dmall="${kind}">All</button><button data-dmx="1">Cancel</button><button class="go" data-dmgo="${kind}" ${DM.sel.size?'':'disabled'}>Delete</button></div>`;
+const dmRow=(id,inner)=>`<label class="row dmr${DM.sel.has(id)?' on':''}"><input type="checkbox" data-dsel="${esc(id)}" ${DM.sel.has(id)?'checked':''}>${inner}</label>`;
+const dmIds=kind=>[...document.querySelectorAll('[data-dsel]')].map(c=>c.dataset.dsel);
+function dmSync(){const n=DM.sel.size;if($('dmn'))$('dmn').innerHTML=`<b>${n}</b> selected`;const g=document.querySelector('[data-dmgo]');if(g)g.disabled=!n;
+  document.querySelectorAll('[data-dsel]').forEach(c=>{c.checked=DM.sel.has(c.dataset.dsel);c.closest('.dmr').classList.toggle('on',c.checked)})}
+document.addEventListener('change',e=>{const c=e.target;if(!c.dataset||c.dataset.dsel===undefined)return;c.checked?DM.sel.add(c.dataset.dsel):DM.sel.delete(c.dataset.dsel);dmSync()});
+function dmEnd(){DM.on=null;DM.sel.clear();render()}
+/* confirm with a typed word, for deletes that remove a lot */
+function typeConfirm(t,msg,word,btn,yes){
+  $('dt').textContent=t;$('dbody').innerHTML=`<div style="font-size:15px;line-height:1.55">${msg}</div><label class="f" style="margin-top:12px"><span>Type <b>${word}</b> to confirm</span><input id="tcw" autocomplete="off" autocapitalize="characters"></label><p class="err" id="tce"></p><div class="acts"><button id="tcn">Cancel</button><button class="dan" id="tcy" disabled>${btn}</button></div>`;
+  $('tcw').oninput=()=>$('tcy').disabled=$('tcw').value.trim().toUpperCase()!==word;$('tcn').onclick=closeD;
+  $('tcy').onclick=async()=>{$('tcy').disabled=true;$('tcn').disabled=true;$('tcy').textContent='Deleting…';try{await yes()}catch(x){$('tce').textContent='Could not delete everything. Check the internet and try again.';$('tcn').disabled=false}};
+  openD();setTimeout(()=>$('tcw').focus(),60);
+}
+async function delSchool(sid){
+  for(const c of ['staff','mdm','insp','econ','infor','cpart'])for(const x of [...(S[c]||[])].filter(y=>y.school===sid))await remove(c,x.id);
+  await remove('schools',sid);
+  if(window.FB&&FB.ok&&FB.fs)for(const d of ['stud/'+sid,'tt/'+sid,'sd/'+sid])try{await FB.fs.doc(d).delete()}catch(e){}
+  delete STU[sid];
+}
+function dmGo(kind){
+  const ids=[...DM.sel];if(!ids.length)return;
+  if(kind==='schools'){const L=ids.map(school).filter(Boolean);const nSt=S.staff.filter(x=>ids.includes(x.school)).length;
+    typeConfirm(`Delete ${L.length} school${L.length===1?'':'s'}`,`<p style="margin-top:0">These schools will be removed for everyone:</p><ul style="margin:0 0 8px;padding-left:20px">${L.slice(0,12).map(x=>`<li><b>${esc(x.name||'(profile not filled)')}</b>${x.udise?' · UDISE '+esc(x.udise):''}</li>`).join('')}${L.length>12?`<li>…and ${L.length-12} more</li>`:''}</ul>
+      <p style="margin:0">Also removed: their <b>${nSt} teachers &amp; staff</b>, students, time table, MDM, inspections, cultural entries and other records, and the school login. <b style="color:#c8371e">This can't be undone.</b></p>`,'DELETE','Delete schools',async()=>{for(const id of ids)await delSchool(id);toast(`${ids.length} school${ids.length===1?'':'s'} deleted`);closeD();dmEnd()});return}
+  if(kind==='staff'){const L=ids.map(id=>S.staff.find(x=>x.id===id)).filter(Boolean);
+    const go=async()=>{for(const x of L)await remove('staff',x.id);toast(`${L.length} deleted`);closeD();dmEnd()};
+    const msg=`<p style="margin-top:0">${L.length===1?'This person':'These '+L.length+' people'} will be removed for everyone, with their teacher login:</p><ul style="margin:0 0 8px;padding-left:20px">${L.slice(0,12).map(x=>`<li><b>${esc(x.name)}</b> · ${esc(x.desig||'')}${isAdmin()&&x.school?' · '+esc(sname(x.school)):''}</li>`).join('')}${L.length>12?`<li>…and ${L.length-12} more</li>`:''}</ul><p style="margin:0"><b style="color:#c8371e">This can't be undone.</b></p>`;
+    if(L.length>3)typeConfirm(`Delete ${L.length} staff`,msg,'DELETE','Delete',go);else confirmD(`Delete ${L.length===1?'staff record':L.length+' staff records'}`,msg,'Delete',go,()=>closeD())}
+}
 function vSchools(){
   if(mySid()){const s=school(mySid());return s?vMyHome():''}
   const pv=ui.mg==='Private';const base=S.schools.filter(s=>isPvt(s)===pv);
@@ -3377,7 +3511,8 @@ function vSchools(){
   `<div class="chips" style="margin-bottom:6px"><button class="chip" data-mg="Govt" aria-pressed="${!pv}">Government<i>${S.schools.filter(s=>!isPvt(s)).length}</i></button><button class="chip" data-mg="Private" aria-pressed="${pv}">Private<i>${S.schools.filter(isPvt).length}</i></button></div>
   <div class="chips">${[['all','All'],...CATS,['pend','Profile not filled']].map(([c,n])=>`<button class="chip" data-cat="${c}" aria-pressed="${ui.schoolCat===c}">${n}<i>${c==='all'?base.length:c==='pend'?base.filter(pend).length:base.filter(s=>s.cat===c).length}</i></button>`).join('')}</div>
   <input class="search" id="q" type="search" placeholder="Search name, UDISE, School ID, village" value="${esc(ui.q)}">
-  <div class="list">${rows.length?rows.map(s=>`<button class="row" data-sch="${esc(s.id)}" data-sub="profile"><div class="av">${s.photos?.[0]?`<img src="${blob(s.photos[0].id)}" alt="">`:esc(s.cat||'NEW')}</div><div class="m"><b>${esc(s.name)}</b><small>${esc((s.pending?['HOI: '+(s.head||'—'),'profile not filled yet']:[s.sid,s.udise&&'UDISE '+s.udise,s.village]).filter(Boolean).join(' · '))}</small></div>${hasPin(s)?'':'<span class="tag">No PIN</span>'}</button>`).join(''):empty('No schools here yet','Tap “School” to add one, or “Bulk” to add many at once.')}</div>`;
+  ${isAdmin()&&rows.length?dmTool('schools','Select to delete'):''}
+  <div class="list">${rows.length?rows.map(s=>{const inner=`<div class="av">${s.photos?.[0]?`<img src="${blob(s.photos[0].id)}" alt="">`:esc(s.cat||'NEW')}</div><div class="m"><b>${esc(s.name||'(profile not filled)')}</b><small>${esc((s.pending?['HOI: '+(s.head||'—'),'profile not filled yet']:[s.sid,s.udise&&'UDISE '+s.udise,s.village]).filter(Boolean).join(' · '))}</small></div>`;return DM.on==='schools'?dmRow(s.id,inner):`<button class="row" data-sch="${esc(s.id)}" data-sub="profile">${inner}${hasPin(s)?'':'<span class="tag">No PIN</span>'}</button>`}).join(''):empty('No schools here yet','Tap “School” to add one, or “Bulk” to add many at once.')}</div>${dmBar('schools')}`;
 }
 
 const SF=[['all','All staff',()=>1],['Principal','Principals',s=>s.desig==='Principal'],['Headmaster','Headmasters',s=>s.desig==='Headmaster'],['Lecturer','Lecturers',s=>s.desig==='Lecturer'],['Master','Masters',s=>s.desig==='Master'],['Teacher','Teachers',s=>['Teacher','Physical Education Teacher','PEM'].includes(s.desig)],['VT','VTs',s=>s.desig==='VT'],['REK','REKs',s=>s.desig==='REK'],['Aaya','Aayas',s=>s.desig==='Aaya'],['non','Other staff',s=>!TEACH.includes(s.desig)],['zone','Zone office',s=>!s.school]];
@@ -3401,10 +3536,12 @@ function vStaff(){
   (isAdmin()?`<div class="chips"><button class="chip" data-est="office" aria-pressed="false">ZEO office staff<i>${officeStaff().length}</i></button><button class="chip" data-est="all" aria-pressed="true">All zone staff<i>${S.staff.length}</i></button></div>`:'')+
   `<div class="chips">${sf.map(([k,n,f])=>`<button class="chip" data-sf="${k}" aria-pressed="${ui.staffF===k}">${n}<i>${all.filter(f).length}</i></button>`).join('')}</div>
   <input class="search" id="q" type="search" placeholder="Search name, designation, subject, employee ID" value="${esc(ui.q)}">
-  <div class="list">${rows.length?rows.map(staffRow).join(''):empty('No staff records yet','Tap “Staff” to add one person, or “Bulk” to add many at once.')}</div>`;
+  ${rows.length&&(isAdmin()||mySid())?dmTool('staff','Select to delete'):''}
+  <div class="list">${rows.length?rows.map(x=>DM.on==='staff'&&canDel('staff',x)?dmRow(x.id,staffIn(x)):DM.on==='staff'?'':staffRow(x)).join(''):empty('No staff records yet','Tap “Staff” to add one person, or “Bulk” to add many at once.')}</div>${dmBar('staff')}`;
 }
 const avH=x=>x.photo?`<img src="${blob(x.photo)}" alt="" loading="lazy">`:esc(ini(x.name));
-const staffRow=s=>`<button class="row" data-pers="${esc(s.id)}"><div class="av" style="border-radius:50%">${avH(s)}</div><div class="m"><b>${esc(s.name)}</b><small>${esc(s.desigx||s.desig)}${s.subject?' ('+esc(s.subject)+')':''} · ${esc(s.school?sname(s.school):'Zonal Education Office')}</small></div>${s.status&&s.status!=='Regular'?`<small style="color:var(--acc);white-space:nowrap">${esc(s.status)}</small>`:''}</button>`;
+const staffIn=s=>`<div class="av" style="border-radius:50%">${avH(s)}</div><div class="m"><b>${esc(s.name)}</b><small>${esc(s.desigx||s.desig)}${s.subject?' ('+esc(s.subject)+')':''} · ${esc(s.school?sname(s.school):'Zonal Education Office')}</small></div>`;
+const staffRow=s=>`<button class="row" data-pers="${esc(s.id)}">${staffIn(s)}${s.status&&s.status!=='Regular'?`<small style="color:var(--acc);white-space:nowrap">${esc(s.status)}</small>`:''}</button>`;
 
 /* ---------- school detail with sub-sections ---------- */
 const SUBS=[['profile','Profile'],['students','Students'],['staff','Teachers & staff'],['building','Building'],['results','Results'],['photos','Photos'],['mdm','MDM']];
@@ -3965,7 +4102,7 @@ function render(){
   if(hadQ&&$('q')){$('q').focus();try{$('q').setSelectionRange(pos,pos)}catch(e){}}
 }
 function tabs(){return isOff()||isT()?[['home','Home']]:mySid()?[['home','Home'],['mdm','MDM'],['establishment','Staff']]:[['home','Home'],['accounts','Accounts'],['mdm','MDM'],['schools','Schools'],['establishment','Establishment']]}
-function go(t){if(!VIEWS[t]||!tabs().some(x=>x[0]===t))t='home';if(ui.tab!==t)ui.q='';ui.tab=t;if(location.hash.slice(1)!==t)history.replaceState(null,'','#'+t);render();scrollTo(0,0)}
+function go(t){if(!VIEWS[t]||!tabs().some(x=>x[0]===t))t='home';if(ui.tab!==t){ui.q='';DM.on=null;DM.sel.clear()}ui.tab=t;if(location.hash.slice(1)!==t)history.replaceState(null,'','#'+t);render();scrollTo(0,0)}
 $('rf').onclick=async()=>{
   const b=$('rf');if(b.classList.contains('spin'))return;b.classList.add('spin');
   try{
@@ -3983,6 +4120,10 @@ $('who').onclick=()=>{
 };
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d={...b.dataset};
+  if(d.dm){DM.on=d.dm;DM.sel.clear();render();return}
+  if(d.dmx){dmEnd();return}
+  if(d.dmall){const ids=dmIds();const all=ids.every(i=>DM.sel.has(i));ids.forEach(i=>all?DM.sel.delete(i):DM.sel.add(i));dmSync();return}
+  if(d.dmgo){dmGo(d.dmgo);return}
   if(d.login){openLogin(d.login);return}
   if(d.jk){openJk();return}
   if(d.meet){openMeet();return}
