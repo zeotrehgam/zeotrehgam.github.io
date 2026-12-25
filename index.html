@@ -2779,6 +2779,35 @@ async function infoFill(rid){
     save('infor',rec);toast('Sent to Zonal Office. Now print the letter.');infoLetterForm(r,sid)};
   openD();
 }
+/* HOI signature: kept only on this device, never uploaded */
+const sigKey=sid=>'ezt_sig_'+sid;
+const sigUse=sid=>{try{const v=localStorage.getItem(sigKey(sid)+'_use');return v===null?!!localStorage.getItem(sigKey(sid)):v!=='0'}catch(e){return false}};
+const sigUseSet=(sid,v)=>{try{localStorage.setItem(sigKey(sid)+'_use',v?'1':'0')}catch(e){}};
+const sigGet=sid=>{try{return localStorage.getItem(sigKey(sid))||''}catch(e){return ''}};
+const sigSet=(sid,d)=>{try{d?localStorage.setItem(sigKey(sid),d):localStorage.removeItem(sigKey(sid));localStorage.setItem(sigKey(sid)+'_use',d?'1':'0');return true}catch(e){return false}};
+/* trim to the ink and make the paper see-through */
+function sigClean(cv,fromPhoto){const g=cv.getContext('2d'),W=cv.width,H=cv.height,im=g.getImageData(0,0,W,H),d=im.data;let x0=W,y0=H,x1=-1,y1=-1;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;let a=d[i+3];
+    if(fromPhoto){const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11);a=l>170?0:l<110?255:Math.round((170-l)/60*255);d[i]=d[i+1]=d[i+2]=Math.min(60,l*.4);d[i+3]=a}
+    if(a>30){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+  if(x1<0)return '';g.putImageData(im,0,0);const pd=6;x0=Math.max(0,x0-pd);y0=Math.max(0,y0-pd);x1=Math.min(W-1,x1+pd);y1=Math.min(H-1,y1+pd);
+  const w=x1-x0+1,h=y1-y0+1,k=Math.min(1,520/w,200/h),o=document.createElement('canvas');o.width=Math.round(w*k);o.height=Math.round(h*k);o.getContext('2d').drawImage(cv,x0,y0,w,h,0,0,o.width,o.height);return o.toDataURL('image/png')}
+function sigPad(sid,done){
+  $('dt').textContent='HOI signature';
+  $('dbody').innerHTML=`<p class="help" style="margin-top:0">Sign inside the box with your finger.</p>
+   <canvas id="sgc" width="1000" height="420" style="width:100%;height:auto;aspect-ratio:1000/420;touch-action:none;background:#fff;border:2px dashed #9aa7c2;border-radius:12px;display:block"></canvas>
+   <p class="err" id="sge"></p><div class="acts"><button id="sgx">Cancel</button><button id="sgcl">Clear</button><button class="pri" id="sgok">Use this signature</button></div>`;
+  const cv=$('sgc'),g=cv.getContext('2d');g.lineCap=g.lineJoin='round';g.strokeStyle='#14213d';g.lineWidth=7;let dn=false,lx=0,ly=0,inked=false;
+  const pt=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+  cv.onpointerdown=e=>{dn=true;cv.setPointerCapture(e.pointerId);[lx,ly]=pt(e);g.beginPath();g.arc(lx,ly,3,0,7);g.fillStyle='#14213d';g.fill();inked=true};
+  cv.onpointermove=e=>{if(!dn)return;const [x,y]=pt(e);g.beginPath();g.moveTo(lx,ly);g.lineTo(x,y);g.stroke();lx=x;ly=y};
+  cv.onpointerup=cv.onpointercancel=()=>dn=false;
+  $('sgcl').onclick=()=>{g.clearRect(0,0,cv.width,cv.height);inked=false};$('sgx').onclick=done;
+  $('sgok').onclick=()=>{const d=inked&&sigClean(cv,false);if(!d){$('sge').textContent='Please sign in the box first.';return}if(!sigSet(sid,d)){$('sge').textContent='Could not save on this phone.';return}toast('Signature saved on this phone');done()};
+  openD();
+}
+async function sigPhoto(sid,f,er){try{const bmp=await createImageBitmap(f);const k=Math.min(1,1400/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+  const d=sigClean(c,true);if(!d){er.textContent='No signature found in the photo. Sign on plain white paper and try again.';return false}if(!sigSet(sid,d)){er.textContent='Could not save on this phone.';return false}toast('Signature saved on this phone');return true}catch(e){er.textContent='Could not read this photo.';return false}}
 /* school fills the letter number, addressee and subject before printing */
 function infoLetterForm(r,sid){
   const x=respOf(r.id,sid);if(!x)return;const L=x.let||{};
@@ -2788,17 +2817,33 @@ function infoLetterForm(r,sid){
    ${field({k:'ilto',l:'To (the concerned office)',t:'textarea'},L.to||'The Zonal Education Officer,\nTrehgam.')}
    ${field({k:'ilsj',l:'Subject',t:'textarea'},L.subj||'Submission of information regarding “'+r.title+'”.')}
    ${field({k:'ilsa',l:'Salutation',t:'text'},L.sal||'Sir,')}
+   <div class="sec" style="margin-top:6px">✍ HOI signature on the letter</div>
+   <div class="chips" style="margin:0 0 8px"><button type="button" class="chip" data-sgw="1" aria-pressed="${sigUse(sid)}">✓ With signature</button><button type="button" class="chip" data-sgw="0" aria-pressed="${!sigUse(sid)}">✗ Without signature</button></div>
+   <div id="ilsbox" ${sigUse(sid)?'':'hidden'} style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--panel)">
+    ${sigGet(sid)?`<div style="background:#fff;border-radius:10px;padding:8px;text-align:center;border:1px solid var(--line)"><img src="${sigGet(sid)}" alt="HOI signature" style="max-width:220px;max-height:80px"></div>`
+     :'<p class="help" style="margin:0 0 4px;color:#d27a14">No signature added yet. Draw it or upload a photo once; it is used on every letter from this phone.</p>'}
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" id="ilsd" style="flex:1">✍ Draw</button><button type="button" id="ilsp" style="flex:1">📷 Upload photo</button>${sigGet(sid)?'<button type="button" id="ilsr" style="color:#c8371e">Remove</button>':''}</div>
+    <input type="file" id="ilsf" accept="image/*" hidden>
+    <p class="help" style="margin:8px 0 0">🔒 Saved only on this phone, not uploaded, so no one else can copy it. For a photo, sign on plain white paper.</p>
+   </div>
    <p class="err" id="ile"></p>
    <div class="acts"><button id="ilb">Back</button><button class="pri" id="ilp">🖨 Print letter</button></div>`;
   $('f_ilto').style.minHeight='70px';$('f_ilsj').style.minHeight='60px';$('f_ilno').placeholder='e.g. GMS/D/2026/45';
   $('ilb').onclick=()=>infoFill(r.id);
+  const keepV=()=>{const v=k=>$('f_'+k).value.trim();x.let={...(x.let||{}),no:v('ilno'),dt:v('ildt'),to:v('ilto'),subj:v('ilsj'),sal:v('ilsa')}};
+  $('ilsd').onclick=()=>{keepV();sigPad(sid,()=>infoLetterForm(r,sid))};
+  $('ilsp').onclick=()=>$('ilsf').click();
+  $('dbody').querySelectorAll('[data-sgw]').forEach(b=>b.onclick=()=>{const on=b.dataset.sgw==='1';sigUseSet(sid,on);$('dbody').querySelectorAll('[data-sgw]').forEach(c=>c.setAttribute('aria-pressed',c===b));$('ilsbox').hidden=!on;$('ile').textContent=''});
+  $('ilsf').onchange=async()=>{const f=$('ilsf').files[0];if(!f)return;keepV();if(await sigPhoto(sid,f,$('ile')))infoLetterForm(r,sid)};
+  if($('ilsr'))$('ilsr').onclick=()=>{keepV();sigSet(sid,'');toast('Signature removed from this phone');infoLetterForm(r,sid)};
   $('dbody').insertAdjacentHTML('afterbegin',`<div style="border-radius:12px;padding:10px 12px;margin-bottom:10px;background:color-mix(in srgb,#2f8a4a 10%,var(--panel));color:#2f8a4a;font-weight:600">✓ Information sent to the Zonal Office${(x.stu||[]).length?' with '+x.stu.length+' student'+(x.stu.length===1?'':'s'):''}</div>`);
   $('ilp').onclick=()=>{const v=k=>$('f_'+k).value.trim();const lt={no:v('ilno'),dt:v('ildt'),to:v('ilto'),subj:v('ilsj'),sal:v('ilsa')};
-    const nx={...x,let:lt};save('infor',nx);infoLetter(r,sid,nx,STU[sid],$('ile'))};
+    if(sigUse(sid)&&!sigGet(sid)){$('ile').textContent='Add the HOI signature (Draw or Upload photo), or choose “Without signature”.';$('ilsbox').scrollIntoView({block:'center',behavior:'smooth'});return}
+    const nx={...x,let:lt};save('infor',nx);infoLetter(r,sid,nx,STU[sid],$('ile'),sigUse(sid)?sigGet(sid):'')};
   openD();
 }
 /* the school's reply as a printable letter, on the school's heading */
-function infoLetter(r,sid,x,SL,er){
+function infoLetter(r,sid,x,SL,er,sig){
   const s=school(sid);if(!s||!x){if(er)er.textContent='Send the information first.';return}
   const det=id=>(SL||[]).find(y=>y.id===id)||{};const q=r.stu||(x.stu?{}:null),cols=(q?.cols||[]).filter(c=>!stuDupF(c));
   const LT=x.let||{};const dt=(LT.dt?new Date(LT.dt+'T00:00'):new Date(x.at)).toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'});
@@ -2847,7 +2892,7 @@ function infoLetter(r,sid,x,SL,er){
    ${q?`<h3>List of students${r.stu?' — '+esc(infoCrit(q)):''}<span>${St.length}</span></h3>${St.length?`<table><thead><tr>${sh.map(h=>`<th>${esc(h[0])}</th>`).join('')}</tr></thead><tbody>${St.map(srow).join('')}</tbody></table>`:'<p><i>No student of this institution falls under the above conditions.</i></p>'}`:''}
    ${x.rem?`<p><b>Remarks:</b> ${esc(x.rem)}</p>`:''}
    <p class="cert">Certified that the above information is correct as per the records of the institution.</p></div>
-   <div class="ft"><div class="qr">${qr}<small>Scan to verify this letter</small></div><div class="seal">School<br>seal</div><div class="sg"><div class="ln"></div><b>Head of Institution</b>${hoi?'<br>'+esc(hoi):''}<br>${esc(s.name)}</div></div>
+   <div class="ft"><div class="qr">${qr}<small>Scan to verify this letter</small></div><div class="seal">School<br>seal</div><div class="sg">${sig?`<img src="${sig}" alt="" style="display:block;margin:0 auto -4px;max-width:190px;max-height:72px">`:''}<div class="ln"></div><b>Head of Institution</b>${hoi?'<br>'+esc(hoi):''}<br>${esc(s.name)}</div></div>
    <div class="fb">${esc(s.name)}${s.udise?' · UDISE '+esc(s.udise):''} · Sent through Education Zone Trehgam on ${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}))}</div></div>`;
   trOpen(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.name+' - '+r.title)}</title><style>${css}</style></head><body><div class="bar"><button onclick="print()">Print / Save as PDF</button></div>${body}</body></html>`,er);
 }
