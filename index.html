@@ -2645,10 +2645,11 @@ const reqFor=(r,s)=>(!r.cats||!r.cats.length||r.cats.includes(s?.cat))&&(!r.mg||
 const mgTxt=r=>r.mg==='Private'?'private':r.mg==='Govt'?'government':'';
 const openReqs=()=>S.info.filter(r=>!r.closed).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 const respOf=(rid,sid)=>S.infor.find(x=>x.id===rid+'_'+sid);
-const ISC=[['gen','Gender',[['B','Boys'],['G','Girls']]],['eco','Category',[['APL','APL'],['BPL','BPL'],['AAY','AAY']]],['cat','Category 2',[['ST','ST'],['RBA','RBA'],['OBC','OBC'],['General','General']]],['cwsn','CWSN',[['Yes','CWSN only'],['No','Non-CWSN only']]],['books','Books received',[['Yes','Received'],['No','Not received']]],['uni','Uniform received',[['Yes','Received'],['No','Not received']]]];
+const ISC=[['gen','Gender',[['B','Boys'],['G','Girls']]],['eco','Category',[['APL','APL'],['BPL','BPL'],['AAY','AAY']]],['cat','Category 2',[['ST','ST'],['RBA','RBA'],['OBC','OBC'],['General','General']]],['cwsn','CWSN',[['Yes','CWSN only'],['No','Non-CWSN only']]],['books','Books received',[['Yes','Received'],['No','Not received']]],['uni','Uniform received',[['Yes','Received'],['No','Not received']]],['aad','Aadhaar card',[['No','Without Aadhaar'],['Yes','With Aadhaar']]],['acc','Bank account',[['No','Without bank account'],['Yes','With bank account']]],['pen','PEN',[['No','Without PEN'],['Yes','With PEN']]]];
+const ISH=['aad','acc','pen'];
 const infoStuOk=(q,x)=>{if(!q)return false;const i=STUC.indexOf(x.cls);if(q.c1&&i<STUC.indexOf(q.c1))return false;if(q.c2&&i>STUC.indexOf(q.c2))return false;
-  return ISC.every(([k])=>!q[k]||(k==='cwsn'||k==='books'||k==='uni'?(q[k]==='Yes')===(x[k]==='Yes'):x[k]===q[k]))};
-const infoCrit=q=>{if(!q)return '';const a=[];if(q.c1||q.c2)a.push((q.c1?clsN(q.c1):'KG')+' to '+(q.c2?clsN(q.c2):'Class 12'));ISC.forEach(([k,l,o])=>{if(q[k])a.push((o.find(v=>v[0]===q[k])||[])[1]+(k==='eco'||k==='cat'?'':'')+(k==='eco'||k==='cat'?' ('+l+')':k==='books'||k==='uni'?' '+l.split(' ')[0].toLowerCase():''))});return a.join(' · ')||'All students'};
+  return ISC.every(([k])=>!q[k]||(ISH.includes(k)?(q[k]==='Yes')===!!String(x[k]||'').trim():k==='cwsn'||k==='books'||k==='uni'?(q[k]==='Yes')===(x[k]==='Yes'):x[k]===q[k]))};
+const infoCrit=q=>{if(!q)return '';const a=[];if(q.c1||q.c2)a.push((q.c1?clsN(q.c1):'KG')+' to '+(q.c2?clsN(q.c2):'Class 12'));ISC.forEach(([k,l,o])=>{if(q[k])a.push((o.find(v=>v[0]===q[k])||[])[1]+(k==='eco'||k==='cat'?' ('+l+')':k==='books'||k==='uni'?' '+l.split(' ')[0].toLowerCase():''))});return a.join(' · ')||'All students'};
 const dueTxt=r=>r.due?`Last date ${fdate(r.due)}${r.due<today()?' (over)':''}`:'';
 function infoTile(){
   let badge='';
@@ -2706,7 +2707,7 @@ async function infoFill(rid){
      <input id="imn" placeholder="Name of student *" style="${inp};width:100%">
      <input id="imf" placeholder="Name of guardian" style="${inp};width:100%;margin-top:6px">
      <div style="display:flex;gap:6px;margin-top:6px"><select id="imc" style="${inp};flex:1"><option value="">Class *</option>${STUC.filter(c=>infoStuOk({c1:q.c1,c2:q.c2},{cls:c})).map(c=>`<option value="${c}">${clsN(c)}</option>`).join('')}</select><input id="ims" placeholder="Section" maxlength="10" style="${inp};width:24%"><input id="imr" placeholder="Roll No." inputmode="numeric" style="${inp};width:24%"></div>
-     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">${ISC.map(([k,l,o])=>{const all={gen:[['B','Male'],['G','Female']],eco:[['APL','APL'],['BPL','BPL'],['AAY','AAY']],cat:[['ST','ST'],['RBA','RBA'],['OBC','OBC'],['General','General']],cwsn:[['Yes','Yes'],['No','No']],books:[['Yes','Yes'],['No','No']],uni:[['Yes','Yes'],['No','No']]}[k];
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">${ISC.filter(([k])=>!ISH.includes(k)).map(([k,l,o])=>{const all={gen:[['B','Male'],['G','Female']],eco:[['APL','APL'],['BPL','BPL'],['AAY','AAY']],cat:[['ST','ST'],['RBA','RBA'],['OBC','OBC'],['General','General']],cwsn:[['Yes','Yes'],['No','No']],books:[['Yes','Yes'],['No','No']],uni:[['Yes','Yes'],['No','No']]}[k];
         return `<label style="font-size:12px;color:var(--mute)">${esc(l)}${k==='gen'?' *':''}<select id="im_${k}" style="${inp};width:100%;margin-top:2px" ${q[k]?'disabled':''}>${q[k]?'':'<option value="">—</option>'}${all.filter(v=>!q[k]||v[0]===q[k]).map(v=>`<option value="${v[0]}">${v[1]}</option>`).join('')}</select></label>`}).join('')}
       <label style="font-size:12px;color:var(--mute)">Date of birth<input id="imd" type="date" style="${inp};width:100%;margin-top:2px"></label><label style="font-size:12px;color:var(--mute)">Admission No.<input id="ima" style="${inp};width:100%;margin-top:2px"></label></div>
      <p class="err" id="ime" style="margin:6px 0 0"></p>
@@ -2724,12 +2725,12 @@ async function infoFill(rid){
     $('insl').querySelectorAll('[data-isu]').forEach(c=>c.onchange=()=>{const id=c.dataset.isu;if(c.checked)sel[id]=sel[id]||{};else delete sel[id];cnt();draw()});
     $('insl').querySelectorAll('[data-isx]').forEach(c=>c.oninput=c.onchange=()=>{const [id,k]=c.dataset.isx.split('|');sel[id][k]=c.value})};
   if(stOk){draw();cnt();
-    const mf=$('inmf');const mclr=()=>{['imn','imf','ims','imr','imd','ima'].forEach(k=>$(k).value='');$('imc').value='';ISC.forEach(([k])=>{if(!q[k])$('im_'+k).value=''});$('ime').textContent=''};
+    const mf=$('inmf');const mclr=()=>{['imn','imf','ims','imr','imd','ima'].forEach(k=>$(k).value='');$('imc').value='';ISC.filter(([k])=>!ISH.includes(k)).forEach(([k])=>{if(!q[k])$('im_'+k).value=''});$('ime').textContent=''};
     ['imn','imc','im_gen'].forEach(k=>$(k).addEventListener('input',()=>$('ime').textContent=''));
     $('inmadd').onclick=()=>{mf.hidden=false;$('inmadd').hidden=true;$('imn').focus()};
     $('imx').onclick=()=>{mclr();mf.hidden=true;$('inmadd').hidden=false};
     $('imok').onclick=async()=>{const n=$('imn').value.trim().replace(/\s+/g,' ');const o={id:uid(),name:n,fa:$('imf').value.trim(),cls:$('imc').value,sec:$('ims').value.trim(),roll:$('imr').value.trim(),dob:$('imd').value,adm:$('ima').value.trim()};
-      ISC.forEach(([k])=>o[k]=q[k]||$('im_'+k).value);
+      ISC.filter(([k])=>!ISH.includes(k)).forEach(([k])=>o[k]=q[k]||$('im_'+k).value);
       if(n.length<2){$('ime').textContent='Write the student\'s name.';return}if(!o.cls){$('ime').textContent='Choose the class.';return}if(!o.gen){$('ime').textContent='Choose the gender.';return}
       if(!infoStuOk(q,o)){$('ime').textContent='This student does not meet the conditions: '+infoCrit(q);return}
       if(L.some(y=>y.name.toLowerCase()===n.toLowerCase()&&y.cls===o.cls)){$('ime').textContent='A student with this name is already in this class. Tick them in the list above.';return}
@@ -2750,7 +2751,7 @@ async function infoFill(rid){
       if(q.max&&stu.length>q.max){$('inerr').textContent=`Only ${q.max} students can be sent. You have ticked ${stu.length}.`;return}
       if(req&&!stu.length&&!confirm('You have not ticked any student. Send “no student matches” to the Zonal Office?'))return}
     const rec={id:rid+'_'+sid,req:rid,school:sid,ans,rem:$('f_inrem').value.trim(),at:new Date().toISOString()};if(att)rec.stu=stu;
-    save('infor',rec);toast('Sent to Zonal Office');infoFill(rid)};
+    save('infor',rec);toast('Sent to Zonal Office. Now print the letter.');infoLetterForm(r,sid)};
   openD();
 }
 /* school fills the letter number, addressee and subject before printing */
@@ -2766,6 +2767,7 @@ function infoLetterForm(r,sid){
    <div class="acts"><button id="ilb">Back</button><button class="pri" id="ilp">🖨 Print letter</button></div>`;
   $('f_ilto').style.minHeight='70px';$('f_ilsj').style.minHeight='60px';$('f_ilno').placeholder='e.g. GMS/D/2026/45';
   $('ilb').onclick=()=>infoFill(r.id);
+  $('dbody').insertAdjacentHTML('afterbegin',`<div style="border-radius:12px;padding:10px 12px;margin-bottom:10px;background:color-mix(in srgb,#2f8a4a 10%,var(--panel));color:#2f8a4a;font-weight:600">✓ Information sent to the Zonal Office${(x.stu||[]).length?' with '+x.stu.length+' student'+(x.stu.length===1?'':'s'):''}</div>`);
   $('ilp').onclick=()=>{const v=k=>$('f_'+k).value.trim();const lt={no:v('ilno'),dt:v('ildt'),to:v('ilto'),subj:v('ilsj'),sal:v('ilsa')};
     const nx={...x,let:lt};save('infor',nx);infoLetter(r,sid,nx,STU[sid],$('ile'))};
   openD();
@@ -2778,6 +2780,7 @@ function infoLetter(r,sid,x,SL,er){
   const head=s.staff?null:S.staff.find(y=>y.school===sid&&/principal|headmaster|head teacher|incharge/i.test(y.desig||''));
   const hoi=s.head||head?.name||'';
   const St=x.stu||[];
+  const showAad=!!(q&&q.aad),showAcc=!!(q&&q.acc),showPen=!!(q&&q.pen);
   const showEco=!!(q&&(q.eco||St.some(y=>det(y.id).eco))),showCat=!!(q&&(q.cat||St.some(y=>det(y.id).cat))),showCw=!!(q&&q.cwsn);
   const css=`@page{size:A4;margin:14mm 14mm 16mm}body{font:14px/1.5 Georgia,'Times New Roman',serif;color:#111;margin:0 auto;max-width:182mm;padding:10px}
    .bar{position:sticky;top:0;background:#fff;padding:8px 0;text-align:right}.bar button{font:600 14px system-ui;padding:8px 16px;border-radius:10px;border:0;background:#1971c2;color:#fff}@media print{.bar{display:none}}
@@ -2787,8 +2790,8 @@ function infoLetter(r,sid,x,SL,er){
    .sg{margin-top:46px;display:flex;justify-content:space-between;align-items:flex-end}.sg .r{text-align:center;min-width:220px}.seal{width:80px;height:80px;border:1.5px dashed #999;border-radius:50%;display:grid;place-items:center;color:#999;font:10px system-ui}
    .cert{margin-top:12px;font-style:italic}`;
   const qa=(r.fields||[]).map((f,i)=>`<tr><td class="n">${i+1}</td><td>${esc(f.l)}</td><td><b>${esc(x.ans?.[f.id]??'—')}</b></td></tr>`).join('');
-  const sh=[['S. No.'],['Name of student'],['Guardian'],['Class'],['Roll No.'],['Gender'],...(showEco?[['Category']]:[]),...(showCat?[['Category 2']]:[]),...(showCw?[['CWSN']]:[]),['Date of birth'],['Adm. No.'],...cols.map(c=>[c.l])];
-  const srow=(y,i)=>{const d=det(y.id);return `<tr><td class="n">${i+1}</td><td>${esc(y.name)}</td><td>${esc(d.fa||'')}</td><td>${esc(clsN(y.cls)+(y.sec?' '+y.sec:''))}</td><td>${esc(d.roll||'')}</td><td>${esc(GEN[y.gen]||'')}</td>${showEco?`<td>${esc(d.eco||'')}</td>`:''}${showCat?`<td>${esc(d.cat||'')}</td>`:''}${showCw?`<td>${esc(d.cwsn||'')}</td>`:''}<td>${d.dob?esc(fdate(d.dob)):''}</td><td>${esc(d.adm||'')}</td>${cols.map(c=>`<td>${esc(y.x?.[c.id]??'')}</td>`).join('')}</tr>`};
+  const sh=[['S. No.'],['Name of student'],['Guardian'],['Class'],['Roll No.'],['Gender'],...(showEco?[['Category']]:[]),...(showCat?[['Category 2']]:[]),...(showCw?[['CWSN']]:[]),...(showAad?[['Aadhaar']]:[]),...(showAcc?[['Bank account']]:[]),...(showPen?[['PEN']]:[]),['Date of birth'],['Adm. No.'],...cols.map(c=>[c.l])];
+  const srow=(y,i)=>{const d=det(y.id);return `<tr><td class="n">${i+1}</td><td>${esc(y.name)}</td><td>${esc(d.fa||'')}</td><td>${esc(clsN(y.cls)+(y.sec?' '+y.sec:''))}</td><td>${esc(d.roll||'')}</td><td>${esc(GEN[y.gen]||'')}</td>${showEco?`<td>${esc(d.eco||'')}</td>`:''}${showCat?`<td>${esc(d.cat||'')}</td>`:''}${showCw?`<td>${esc(d.cwsn||'')}</td>`:''}${showAad?`<td>${d.aad?'Available':'Not available'}</td>`:''}${showAcc?`<td>${d.acc?'Available':'Not available'}</td>`:''}${showPen?`<td>${esc(d.pen||'Not available')}</td>`:''}<td>${d.dob?esc(fdate(d.dob)):''}</td><td>${esc(d.adm||'')}</td>${cols.map(c=>`<td>${esc(y.x?.[c.id]??'')}</td>`).join('')}</tr>`};
   const body=`<div class="lh"><h1>${esc(s.name)}</h1><p>${esc([s.village,'Zone Trehgam, District Kupwara'].filter(Boolean).join(', '))}</p><p>${esc([s.udise&&'UDISE: '+s.udise,s.phone&&'Phone: '+s.phone,s.email&&'Email: '+s.email].filter(Boolean).join('  |  '))}</p></div>
    <div class="rw"><span>No. ${LT.no?esc(LT.no):'______________'}</span><span>Dated: ${esc(dt)}</span></div>
    <div class="to"><p>To</p>${String(LT.to||'The Zonal Education Officer,\nTrehgam.').split('\n').filter(l=>l.trim()).map((l,i)=>`<p style="margin-left:28px">${i?esc(l):'<b>'+esc(l)+'</b>'}</p>`).join('')}</div>
