@@ -2457,6 +2457,18 @@ function ctSlips(e,er,only){
      <div class="qb"><div class="qr">${q}<small>Scan to verify</small></div><p>Certified that <b>${esc(r.x.name)}</b>${r.x.desig?', <b>'+esc(r.x.desig)+'</b>':''}, <b>${esc(r.s.name)}</b>${r.s.udise?' (UDISE '+esc(r.s.udise)+')':''}, accompanied the students of the school as <b>escort teacher</b> for <b>“${esc(e.title)}”</b>${e.cat?' ('+esc(e.cat)+')':''} held on <b>${esc(fdate(e.date))}</b>${e.venue?' at <b>'+esc(e.venue)+'</b>':''}. The official was on official duty for the day.</p></div>${ctSigs(e)}</div>`};
   trOpen(ctPage('Duty slips - '+e.title,P.map((r,i)=>only&&only!==r.s.id+'|'+r.k?'':one(r,i)).join('')),er);
 }
+/* QR check for information letters */
+let ivQ='';try{ivQ=new URLSearchParams(location.search).get('iv')||''}catch(x){}
+function infoCheck(){
+  const [rid,sid]=ivQ.split('~');const r=S.info.find(x=>x.id===rid),s=school(sid),x=r&&respOf(rid,sid);
+  $('dt').textContent='Letter check';
+  if(!r||!s||!x){$('dbody').innerHTML=`<div style="text-align:center;padding:18px 0"><div style="font-size:56px;line-height:1;color:#c8371e">✗</div><h3 style="color:#c8371e;margin:8px 0">Not found</h3><p class="help">This letter is not in the records of the Zonal Education Office, Trehgam.</p></div>`;openD();return}
+  const St=x.stu||[];
+  $('dbody').innerHTML=`<div style="text-align:center;padding:10px 0 4px"><div style="font-size:56px;line-height:1;color:#2f8a4a">✓</div><h3 style="color:#2f8a4a;margin:8px 0">Genuine letter</h3><p class="help" style="margin:0">This information was sent through Education Zone Trehgam</p></div>
+   ${kvH([['School',s.name+(s.udise?' (UDISE '+s.udise+')':'')],['About',r.title],['Sent on',new Date(x.at).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})],['Letter No.',x.let?.no],['Students',St.length?St.length+': '+St.map(y=>y.name).join(', '):'']])}`;
+  openD();
+}
+{let n=0;const w=setInterval(()=>{if(!ivQ){clearInterval(w);return}if((typeof ready==='undefined'||ready)&&S.info.length||++n>40){clearInterval(w);infoCheck();try{history.replaceState(null,'',location.pathname)}catch(x){}}},500)}
 /* QR check for certificates and escort duty slips */
 let cvQ='';try{cvQ=new URLSearchParams(location.search).get('cv')||''}catch(x){}
 function ctCheck(){
@@ -2794,27 +2806,49 @@ function infoLetter(r,sid,x,SL,er){
   const hoi=s.head||head?.name||'';
   const St=x.stu||[];
   const qa=(r.fields||[]).filter(f=>!(q&&stuDupF(f))).map((f,i)=>`<tr><td class="n">${i+1}</td><td>${esc(f.l)}</td><td><b>${esc(x.ans?.[f.id]??'—')}</b></td></tr>`).join('');
-  const css=`@page{size:A4;margin:14mm 14mm 16mm}body{font:14px/1.5 Georgia,'Times New Roman',serif;color:#111;margin:0 auto;max-width:182mm;padding:10px}
-   .bar{position:sticky;top:0;background:#fff;padding:8px 0;text-align:right}.bar button{font:600 14px system-ui;padding:8px 16px;border-radius:10px;border:0;background:#1971c2;color:#fff}@media print{.bar{display:none}}
-   .lh{text-align:center;border-bottom:3px double #1b3a6b;padding-bottom:8px;margin-bottom:10px}.lh h1{margin:0;font-size:22px;letter-spacing:.5px;color:#1b3a6b;text-transform:uppercase}.lh p{margin:2px 0 0;font:12.5px system-ui,Arial,sans-serif;color:#333}
-   .rw{display:flex;justify-content:space-between;margin:10px 0}.to p{margin:0}.sj{margin:12px 0}.sj b{text-decoration:underline}
-   table{width:100%;border-collapse:collapse;margin:8px 0;font:12.5px/1.35 system-ui,Arial,sans-serif}th,td{border:1px solid #555;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eef2f8}td.n{text-align:center;width:28px}
-   .sg{margin-top:46px;display:flex;justify-content:space-between;align-items:flex-end}.sg .r{text-align:center;min-width:220px}.seal{width:80px;height:80px;border:1.5px dashed #999;border-radius:50%;display:grid;place-items:center;color:#999;font:10px system-ui}
-   .cert{margin-top:12px;font-style:italic}`;
+  const css=`@page{size:A4;margin:10mm 11mm 12mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+   body{font:14px/1.55 Georgia,'Times New Roman',serif;color:#1d2333;margin:0 auto;max-width:190mm;padding:10px;background:#fff}
+   .bar{position:sticky;top:0;z-index:5;background:#fff;padding:8px 0;text-align:right}.bar button{font:600 14px system-ui;padding:9px 18px;border-radius:10px;border:0;background:#1b3a6b;color:#fff}@media print{.bar{display:none}body{padding:0}}
+   .pg{position:relative;border:1.5px solid #c9d3e6;border-radius:6px;overflow:hidden;min-height:272mm;display:flex;flex-direction:column}
+   .wm{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%) rotate(-18deg);font:700 150px/1 Georgia,serif;color:#1b3a6b;opacity:.045;white-space:nowrap;pointer-events:none}
+   .lh{position:relative;display:flex;align-items:center;gap:14px;padding:14px 18px 12px;background:linear-gradient(135deg,#1b3a6b,#2d5aa8 70%,#3a6cc4);color:#fff}
+   .lh .em{flex:none;width:66px;height:66px;border-radius:50%;background:#fff;color:#1b3a6b;display:grid;place-items:center;font:700 24px/1 Georgia,serif;box-shadow:0 0 0 3px #e0b93a,0 0 0 5px #ffffff55}
+   .lh .tx{flex:1;text-align:center;min-width:0}.lh h1{margin:0;font-size:25px;line-height:1.2;letter-spacing:1px;text-transform:uppercase}.lh .ad{font:12.5px/1.4 system-ui,Arial,sans-serif;opacity:.92;margin-top:3px}
+   .lh .ud{flex:none;text-align:center;background:#ffffff22;border:1px solid #ffffff55;border-radius:8px;padding:5px 9px;font:11px/1.3 system-ui,Arial,sans-serif}.lh .ud b{display:block;font-size:13px;letter-spacing:.5px}
+   .gold{height:5px;background:linear-gradient(90deg,#e0b93a,#f6e08a,#e0b93a)}
+   .ct{position:relative;padding:12px 22px 0;flex:1}
+   .rw{display:flex;justify-content:space-between;margin:4px 0 10px;font-size:13.5px}.rw span{background:#f2f5fb;border-radius:6px;padding:3px 10px}
+   .to p{margin:0}.sj{margin:12px 0;padding:8px 12px;border-left:4px solid #e0b93a;background:#fbf8ee}.sj b{color:#1b3a6b}
+   h3{font:700 13.5px system-ui,Arial,sans-serif;color:#1b3a6b;margin:14px 0 5px;text-transform:uppercase;letter-spacing:.6px}h3 span{background:#1b3a6b;color:#fff;border-radius:999px;padding:1px 9px;margin-left:6px;font-size:12px}
+   table{width:100%;border-collapse:collapse;margin:4px 0 8px;font:12.5px/1.4 system-ui,Arial,sans-serif;position:relative}
+   th{background:#1b3a6b;color:#fff;font-weight:600;text-align:left;padding:6px 7px;border:1px solid #1b3a6b}td{border:1px solid #c9d3e6;padding:5px 7px;vertical-align:top}tbody tr:nth-child(even) td{background:#f4f7fc}td.n{text-align:center;width:30px;color:#1b3a6b;font-weight:700}
+   .cert{margin:12px 0 0;font-style:italic;color:#333}
+   .ft{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:14px;padding:26px 22px 14px}
+   .qr{text-align:center;width:96px}.qr svg{width:92px;height:92px;display:block;margin:0 auto;border:1.5px solid #c9d3e6;border-radius:6px;padding:3px;background:#fff}.qr small{display:block;font:9.5px/1.3 system-ui,Arial,sans-serif;color:#555;margin-top:3px}
+   .seal{width:86px;height:86px;border:1.5px dashed #9aa7c2;border-radius:50%;display:grid;place-items:center;color:#9aa7c2;font:10px system-ui;text-align:center}
+   .sg{text-align:center;min-width:210px;font-size:13.5px}.sg .ln{border-top:1.5px solid #1d2333;margin-bottom:4px}.sg b{color:#1b3a6b}
+   .fb{background:#1b3a6b;color:#fff;font:10.5px/1.4 system-ui,Arial,sans-serif;text-align:center;padding:5px 10px}
+   @media screen and (max-width:640px){body{padding:4px}.pg{min-height:0}.lh{padding:10px}.lh .em{width:48px;height:48px;font-size:18px}.lh h1{font-size:18px}.lh .ud{display:none}.ct{padding:10px 10px 0}.ft{flex-wrap:wrap;justify-content:center;padding:18px 10px 10px}.sg{min-width:0;flex:1 1 100%;order:-1;margin-bottom:12px}table{font-size:11px}th,td{padding:3px 4px}.wm{font-size:80px}}`;
   const DT=detOf(r);const dd=y=>y.man?{...y,...(y.d||{})}:{...det(y.id),...y};
   const sh=[['S. No.'],['Name of student'],...DT.map(k=>[SDH[k]]),...cols.map(c=>[c.l])];
   const srow=(y,i)=>{const d=dd(y);return `<tr><td class="n">${i+1}</td><td>${esc(y.name)}</td>${DT.map(k=>`<td>${esc(k==='cls'&&!DT.includes('sec')?(d.cls?clsN(d.cls)+(d.sec?' '+d.sec:''):''):detVal(k,d))}</td>`).join('')}${cols.map(c=>`<td>${esc(y.x?.[c.id]??'')}</td>`).join('')}</tr>`};
-  const body=`<div class="lh"><h1>${esc(s.name)}</h1><p>${esc([s.village,'Zone Trehgam, District Kupwara'].filter(Boolean).join(', '))}</p><p>${esc([s.udise&&'UDISE: '+s.udise,s.phone&&'Phone: '+s.phone,s.email&&'Email: '+s.email].filter(Boolean).join('  |  '))}</p></div>
+  const ini2=String(s.name||'').replace(/[^A-Za-z ]/g,' ').split(/\s+/).filter(Boolean).slice(0,3).map(w=>w[0]).join('').toUpperCase()||'S';
+  const vUrl=location.origin+location.pathname+'?iv='+encodeURIComponent(r.id+'~'+sid);
+  const qr=trQR(['Information from '+String(s.name).slice(0,44),String(r.title).slice(0,50),'Sent '+new Date(x.at).toLocaleDateString('en-IN')+(St.length?' · '+St.length+' students':''),'Verify: '+vUrl].join('\n'));
+  const body=`<div class="pg"><div class="wm">${esc(ini2)}</div>
+   <div class="lh"><div class="em">${esc(ini2)}</div><div class="tx"><h1>${esc(s.name)}</h1><div class="ad">${esc([s.village,'Zone Trehgam, District Kupwara (J&K)'].filter(Boolean).join(', '))}</div><div class="ad">${esc([s.phone&&'📞 '+s.phone,s.email&&'✉ '+s.email].filter(Boolean).join('   '))}</div></div>${s.udise?`<div class="ud">UDISE<b>${esc(s.udise)}</b></div>`:''}</div><div class="gold"></div>
+   <div class="ct">
    <div class="rw"><span>No. ${LT.no?esc(LT.no):'______________'}</span><span>Dated: ${esc(dt)}</span></div>
    <div class="to"><p>To</p>${String(LT.to||'The Zonal Education Officer,\nTrehgam.').split('\n').filter(l=>l.trim()).map((l,i)=>`<p style="margin-left:28px">${i?esc(l):'<b>'+esc(l)+'</b>'}</p>`).join('')}</div>
    <p class="sj"><b>Subject:</b> ${esc(LT.subj||'Submission of information regarding “'+r.title+'”.')}</p>
    <p>${esc(LT.sal||'Sir,')}</p>
    <p>With reference to the subject cited above${r.at?` and your request dated ${esc(new Date(r.at).toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'}))}`:''}, the required information in respect of this institution is submitted as under:</p>
-   ${qa?`<table><thead><tr><th>S. No.</th><th>Particulars</th><th>Information</th></tr></thead><tbody>${qa}</tbody></table>`:''}
-   ${q?`<p style="margin:12px 0 4px"><b>List of students</b>${r.stu?' ('+esc(infoCrit(q))+')':''}: ${St.length}</p>${St.length?`<table><thead><tr>${sh.map(h=>`<th>${esc(h[0])}</th>`).join('')}</tr></thead><tbody>${St.map(srow).join('')}</tbody></table>`:'<p><i>No student of this institution falls under the above conditions.</i></p>'}`:''}
+   ${qa?`<h3>Information</h3><table><thead><tr><th>S. No.</th><th>Particulars</th><th>Information</th></tr></thead><tbody>${qa}</tbody></table>`:''}
+   ${q?`<h3>List of students${r.stu?' — '+esc(infoCrit(q)):''}<span>${St.length}</span></h3>${St.length?`<table><thead><tr>${sh.map(h=>`<th>${esc(h[0])}</th>`).join('')}</tr></thead><tbody>${St.map(srow).join('')}</tbody></table>`:'<p><i>No student of this institution falls under the above conditions.</i></p>'}`:''}
    ${x.rem?`<p><b>Remarks:</b> ${esc(x.rem)}</p>`:''}
-   <p class="cert">Certified that the above information is correct as per the records of the institution.</p>
-   <div class="sg"><div class="seal">School seal</div><div class="r"><div style="border-top:1px solid #111;padding-top:4px"><b>Head of Institution</b></div>${hoi?esc(hoi)+'<br>':''}${esc(s.name)}</div></div>`;
+   <p class="cert">Certified that the above information is correct as per the records of the institution.</p></div>
+   <div class="ft"><div class="qr">${qr}<small>Scan to verify this letter</small></div><div class="seal">School<br>seal</div><div class="sg"><div class="ln"></div><b>Head of Institution</b>${hoi?'<br>'+esc(hoi):''}<br>${esc(s.name)}</div></div>
+   <div class="fb">${esc(s.name)}${s.udise?' · UDISE '+esc(s.udise):''} · Sent through Education Zone Trehgam on ${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}))}</div></div>`;
   trOpen(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.name+' - '+r.title)}</title><style>${css}</style></head><body><div class="bar"><button onclick="print()">Print / Save as PDF</button></div>${body}</body></html>`,er);
 }
 function openInfoAdmin(){
