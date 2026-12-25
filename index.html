@@ -546,7 +546,7 @@ const HEADS=['Salary','MDM Funds','Samagra Shiksha','Contingency','Scholarship',
 const OFFICE_DESIG=['Zonal Education Officer','Deputy ZEO','Head Assistant','Accounts Assistant','Senior Assistant','Junior Assistant','Computer Operator / DEO','Teacher (attached)','Orderly','Driver','Chowkidar'];
 const SECTIONS=['Establishment','Accounts','Salary / Pay bills','MDM','Samagra Shiksha','Scholarships','Academics / Exams','UDISE / Data','RTI / Grievances','Store','Diary / Dispatch','Court cases','Pension','General'];
 const DESIG=['Principal','Headmaster','Lecturer','Master','Teacher','Physical Education Teacher','PEM','REK','Aaya','Head Assistant','Senior Assistant','Junior Assistant','Lab Assistant','Library Bearer','Warden','VT','Contractual','MTS','Cook','Orderly','Zonal Education Officer','Deputy ZEO','Accounts Assistant','Computer Operator / DEO','Teacher (attached)','Driver','Chowkidar','Any other'];
-const ADDL=['MDM Incharge','Scholarship Incharge','Cultural Incharge','Office Incharge','UDISE Incharge','HPC Incharge','Any other'];
+const ADDL=['MDM Incharge','Scholarship Incharge','Cultural Incharge','Office Incharge','UDISE Incharge','HPC Incharge','Books Incharge','Uniform Incharge','Any other'];
 const addlOf=x=>(x.addl||[]).map(a=>a==='Any other'?x.addlx||a:a);
 const TCAT=['GLT','RRT','SC Category','PM Package','Any other'];
 const TEACH=['Principal','Headmaster','Lecturer','Master','Teacher','Physical Education Teacher','PEM','REK'];
@@ -1307,6 +1307,55 @@ const clsIx=c=>c==='KG'?0:Number(c);
 const ttClash=(x,L)=>{const h=(a,b)=>a.from<b.to&&b.from<a.to;const o=L.filter(y=>y.id!==x.id&&h(x,y));
   const t=o.find(y=>y.t===x.t),f=ttFlat(o),cs=ttParts(x).map(q=>f.find(y=>y.c===q.c&&(y.sec||'')===(q.sec||'')&&(!x.st||!y.st||x.st===y.st)&&y.t!==x.t)).filter(Boolean);
   return [t&&`This teacher already has ${ttCls(t)} (${ttSub(t)}) at ${ttWhen(t)}.`,...cs.map(c=>`${ttCls(c)} already has ${ttSub(c)} with ${ttWho(c)||c.tn} at ${ttWhen(c)}.`)].filter(Boolean)};
+/* ---------- additional assignments (school view) ---------- */
+const AROLE={udise:'UDISE Incharge',mdm:'MDM Incharge',books:'Books Incharge',uniform:'Uniform Incharge',cultural:'Cultural Incharge',scholar:'Scholarship Incharge'};
+const addlStaff=sid=>S.staff.filter(p=>p.school===sid&&p.status!=='Retired').sort((a,b)=>a.name.localeCompare(b.name));
+const addlTile=()=>{const sid=mySid();if(!sid)return '';const n=addlStaff(sid).filter(p=>addlOf(p).length).length;return tile('data-addl="1"','clipboard','Additional assignments',C.blue,n||'')};
+function openAddl(sid){
+  sid=sid||mySid();if(!canEdit(sid))return;const T=addlStaff(sid);
+  const others=T.filter(p=>(p.addl||[]).includes('Any other'));
+  $('dt').textContent='Additional assignments';
+  $('dbody').innerHTML=`<p class="help" style="margin-top:0">Who is incharge of what in ${esc(sname(sid))}. These names are filled in automatically when the Zonal Office calls a training or meeting for that duty; the teacher also sees them in the teacher login.</p>
+   ${T.length?`<div class="list">${ADDL.filter(a=>a!=='Any other').map((a,i)=>{const W=T.filter(p=>(p.addl||[]).includes(a));return `<button class="row" data-adp="${i}"><div class="av">${svg('clipboard').replace('<svg','<svg width="20" height="20"')}</div><div class="m"><b>${esc(a)}</b><small>${W.length?esc(W.map(p=>p.name).join(', ')):'Not given to anyone yet'}</small></div><small style="color:var(--acc);font-weight:700">${W.length?'Change':'Give'}</small></button>`}).join('')}</div>
+   <div class="sec">Other assignments</div>${others.length?`<div class="list">${others.map(p=>`<button class="row" data-ado="${esc(p.id)}"><div class="m"><b>${esc(p.addlx||'Other')}</b><small>${esc(p.name)}</small></div><small style="color:var(--acc);font-weight:700">Change</small></button>`).join('')}</div>`:'<p class="help">None.</p>'}
+   <div class="acts" style="margin-top:8px"><button id="adnew">+ Other assignment</button></div>`
+   :'<div class="empty">Add your teachers first, then give them assignments here.</div>'}`;
+  $('dbody').querySelectorAll('[data-adp]').forEach(b=>b.onclick=()=>addlPick(sid,ADDL.filter(a=>a!=='Any other')[+b.dataset.adp]));
+  $('dbody').querySelectorAll('[data-ado]').forEach(b=>b.onclick=()=>addlOther(sid,b.dataset.ado));
+  if($('adnew'))$('adnew').onclick=()=>addlOther(sid);
+  openD();
+}
+function addlPick(sid,a){
+  const T=addlStaff(sid),on=new Set(T.filter(p=>(p.addl||[]).includes(a)).map(p=>p.id));
+  $('dt').textContent=a;
+  $('dbody').innerHTML=`<p class="help" style="margin-top:0">Tick the teacher(s) who look after this.</p><div class="list">${T.map(p=>`<label class="row" style="cursor:pointer"><input type="checkbox" data-adt="${esc(p.id)}" ${on.has(p.id)?'checked':''} style="width:24px;height:24px;flex:none;accent-color:var(--acc)"><div class="m"><b>${esc(p.name)}</b><small>${esc(typeof dsg==='function'?dsg(p):p.desig||'')}${addlOf(p).filter(x=>x!==a).length?' · also '+esc(addlOf(p).filter(x=>x!==a).join(', ')):''}</small></div></label>`).join('')}</div>
+   <p class="err" id="aderr"></p><div class="acts" style="margin-top:12px"><button id="adx">Back</button><button class="pri" id="ads">Save</button></div>`;
+  $('adx').onclick=()=>openAddl(sid);
+  $('ads').onclick=async()=>{const want=new Set([...$('dbody').querySelectorAll('[data-adt]:checked')].map(x=>x.dataset.adt));$('ads').disabled=true;
+    try{for(const p of T){const has=(p.addl||[]).includes(a);if(has===want.has(p.id))continue;const addl=has?(p.addl||[]).filter(x=>x!==a):[...(p.addl||[]),a];await save('staff',{...p,addl})}toast('Saved')}
+    catch(e){$('ads').disabled=false;$('aderr').textContent='Could not save. Check the internet.';return}openAddl(sid)};
+  openD();
+}
+function addlOther(sid,pid){
+  const T=addlStaff(sid),p0=pid?T.find(p=>p.id===pid):null;
+  $('dt').textContent=p0?'Change other assignment':'Other assignment';
+  $('dbody').innerHTML=`<form id="adf">${field({k:'adtp',l:'Teacher',t:'select',req:1,o:[['','Choose…'],...T.map(p=>[p.id,p.name])]},p0?.id||'')}${field({k:'adtx',l:'Assignment',t:'text',req:1},p0?.addlx||'')}
+   <p class="help">Each teacher can have one "other" assignment in addition to the listed ones.</p><p class="err" id="adfe"></p>
+   <div class="acts">${p0?'<button type="button" class="dan" id="addel">Remove</button>':''}<button type="button" id="adfx">Back</button><button class="pri">Save</button></div></form>`;
+  if(p0)$('f_adtp').disabled=true;$('f_adtx').placeholder='e.g. ICT Incharge, Library Incharge';$('f_adtx').maxLength=60;
+  $('adfx').onclick=()=>openAddl(sid);
+  if($('addel'))$('addel').onclick=async()=>{try{await save('staff',{...p0,addl:(p0.addl||[]).filter(x=>x!=='Any other'),addlx:''});toast('Removed')}catch(e){toast('Could not save')}openAddl(sid)};
+  $('adf').onsubmit=async e=>{e.preventDefault();const p=T.find(q=>q.id===(p0?p0.id:$('f_adtp').value)),x=$('f_adtx').value.trim();if(!p||!x){$('adfe').textContent='Choose the teacher and write the assignment.';return}
+    try{await save('staff',{...p,addl:[...new Set([...(p.addl||[]),'Any other'])],addlx:x});toast('Saved')}catch(z){$('adfe').textContent='Could not save. Check the internet.';return}openAddl(sid)};
+  openD();
+}
+function trFromAddl(t,s,k){ // the teacher whose additional assignment matches this training duty
+  const T=addlStaff(s.id);let p=null;
+  if(k==='hoi')p=T.find(q=>['Principal','Headmaster'].includes(q.desig))||null;
+  else if(k==='other'){const w=String(t.other||'').toLowerCase().replace(/incharge|in-charge/g,'').trim();if(w)p=T.find(q=>(q.addl||[]).includes('Any other')&&String(q.addlx||'').toLowerCase().includes(w))||null}
+  else if(AROLE[k])p=T.find(q=>(q.addl||[]).includes(AROLE[k]))||null;
+  return p?{name:p.name,desig:typeof dsg==='function'?dsg(p):p.desig||'',mobile:p.phone||'',staff:p.id,set:false,auto:true}:null;
+}
 /* ---------- training (office calls officials; schools nominate; office marks attendance) ---------- */
 const TROLES=[['hoi','Head of Institution (HOI)'],['udise','UDISE incharge'],['mdm','MDM incharge'],['books','Books incharge'],['uniform','Uniform incharge'],['cultural','Cultural activities incharge'],['scholar','Scholarship incharge'],['other','Any other']];
 const trRole=(t,k)=>k==='other'?(t.other||'Other official'):(TROLES.find(r=>r[0]===k)||[,k])[1];
@@ -1314,6 +1363,7 @@ const trFor=(t,s)=>!!s&&(!t.cats||!t.cats.length||t.cats.includes(s.cat))&&(!t.m
 const trOver=t=>!!t.date&&t.date<today();
 function trNom(t,s,k){ // who goes for this role from this school
   const n=((s.trn||{})[t.id]||{})[k];if(n&&n.name)return {...n,set:true};
+  const a=trFromAddl(t,s,k);if(a)return a;
   const d=(s.inch||{})[k];if(d&&d.name)return {...d,set:false};
   if(k==='hoi'&&s.head)return {name:s.head,desig:s.hoiDesig||'HOI',mobile:s.phone||'',set:false};
   return null;
@@ -1344,7 +1394,7 @@ function trTile(){
 function openTrn(){if(isAdmin())return trAdmin();if(mySid())return trSchool();}
 const trCard=(t,extra)=>`<div style="border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--panel)">
   <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b style="font-size:16px;flex:1;min-width:0">${esc(t.title)}</b>${trOver(t)?'<span class="tag">Over</span>':'<span class="tag new">Upcoming</span>'}</div>
-  <div class="help" style="margin:4px 0 0">${esc(trWhen(t))}${t.venue?' · '+esc(t.venue):''}</div>
+  <div class="help" style="margin:4px 0 0">${esc(trWhen(t))}${t.venue?' · '+esc(t.venue):''}</div>${isAdmin()?`<div class="help" style="margin:2px 0 0">${esc((t.mg==='Private'?'Private':t.mg==='all'?'Govt & private':'Govt')+' · '+(t.cats&&t.cats.length?t.cats.map(catName).join(', '):'all categories'))}</div>`:''}
   <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${t.roles.map(k=>`<span style="background:#e7f5ff;color:#1864ab;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px">${esc(trRole(t,k))}</span>`).join('')}</div>
   ${t.msg?`<p style="margin:8px 0 0;font-size:14.5px;white-space:pre-wrap;line-height:1.45">${esc(t.msg)}</p>`:''}
   ${/^https:\/\//i.test(t.link||'')?`<p style="margin:8px 0 0"><a href="${esc(t.link)}" target="_blank" rel="noopener" style="font-weight:700">Join online / open link ›</a></p>`:''}${extra||''}</div>`;
@@ -1369,7 +1419,8 @@ function trEdit(id){
    <div class="two">${field({k:'trin',l:'Training incharge (name)',t:'text'},t0?.inc||'')}${field({k:'trid',l:'Designation of incharge',t:'text'},t0?.incd||'')}</div>
    ${field({k:'trm',l:'Message for the schools',t:'textarea'},t0?.msg||'')}
    ${field({k:'trl',l:'Online meeting link (optional)',t:'url'},t0?.link||'')}
-   <div class="two">${field({k:'trmg',l:'Schools',t:'select',o:[['Govt','Government only'],['all','Government and private'],['Private','Private only']]},t0?.mg||'Govt')}${field({k:'trc',l:'Sub-section',t:'select',o:[['all','All'],...CATS.map(([c,n])=>[c,n+' only'])]},t0?.cats?.length===1?t0.cats[0]:'all')}</div>
+   ${field({k:'trmg',l:'Schools',t:'select',o:[['Govt','Government only'],['all','Government and private'],['Private','Private only']]},t0?.mg||'Govt')}
+   <fieldset class="clsb"><legend>Categories of schools (tick one or more; none ticked = all)</legend><div style="grid-template-columns:1fr 1fr">${CATS.map(([c,n])=>`<label><input type="checkbox" data-trcat="${c}" ${(t0?.cats||[]).includes(c)?'checked':''}>${n}</label>`).join('')}</div></fieldset>
    <p class="err" id="trfe"></p><div class="acts">${t0?'<button type="button" class="dan" id="trdel">Delete</button>':''}<button type="button" id="trx">Cancel</button><button class="pri">${t0?'Save':'Send to schools'}</button></div></form>`;
   $('f_trti').placeholder='e.g. Training on UDISE+ data entry';$('f_trot').placeholder='e.g. ICT incharge';$('f_trm').style.height='120px';
   const sync=()=>{$('f_trot').closest('.f').hidden=!$('dbody').querySelector('[data-trr="other"]').checked};$('dbody').querySelectorAll('[data-trr]').forEach(x=>x.onchange=sync);sync();
@@ -1378,7 +1429,7 @@ function trEdit(id){
   $('trf').onsubmit=e=>{e.preventDefault();const v=k=>$('f_'+k).value.trim(),er=$('trfe');const roles=[...$('dbody').querySelectorAll('[data-trr]:checked')].map(x=>x.dataset.trr);
     if(!roles.length){er.textContent='Tick at least one: who is the training for?';return}if(roles.includes('other')&&!v('trot')){er.textContent='Mention the other official.';return}
     if(v('trl')&&!/^https:\/\//i.test(v('trl'))){er.textContent='The link must start with https://';return}
-    const c=v('trc');save('trn',{...(t0||{}),id:t0?.id||uid(),title:v('trti'),roles,other:roles.includes('other')?v('trot'):'',date:v('trd'),time:v('trtm'),venue:v('trv'),inc:v('trin'),incd:v('trid'),msg:v('trm'),link:v('trl'),mg:v('trmg'),cats:c==='all'?[]:[c],att:t0?.att||{},at:t0?.at||new Date().toISOString()});
+    const cats=[...$('dbody').querySelectorAll('[data-trcat]:checked')].map(x=>x.dataset.trcat);save('trn',{...(t0||{}),id:t0?.id||uid(),title:v('trti'),roles,other:roles.includes('other')?v('trot'):'',date:v('trd'),time:v('trtm'),venue:v('trv'),inc:v('trin'),incd:v('trid'),msg:v('trm'),link:v('trl'),mg:v('trmg'),cats:cats.length===CATS.length?[]:cats,att:t0?.att||{},at:t0?.at||new Date().toISOString()});
     toast(t0?'Saved':'Sent to schools');t0?trView(id):trAdmin()};
   openD();
 }
@@ -1418,7 +1469,7 @@ function trView(id,tab){
    <div class="acts" style="flex-wrap:wrap;margin-bottom:8px"><button id="trpdf">View / Print list</button><button id="trcsv">Download (Excel)</button></div>
    <div class="acts" style="flex-wrap:wrap;margin-bottom:12px"><button id="trslip">Duty slips (one each)</button><button id="trdl2">Duty slip list</button></div>
    <div class="chips"><button class="chip" data-trt="list" aria-pressed="${tab==='list'}">Officials named<i>${nom.length}</i></button><button class="chip" data-trt="miss" aria-pressed="${tab==='miss'}">Not named yet<i>${miss.length}</i></button></div>
-   <div class="list">${(tab==='list'?nom:miss).map(r=>`<div class="row" style="align-items:flex-start"><div class="m"><b>${r.n?esc(r.n.name):esc(r.s.name)}</b><small>${esc(r.role)}${r.n?' · '+esc(r.s.name):''}${r.n&&r.n.desig?' · '+esc(r.n.desig):''}</small>${r.n&&!r.n.set&&r.k!=='hoi'?'<small style="color:#d27a14">From school\'s saved incharge — not confirmed for this training</small>':''}</div>${r.ex?`<small style="color:#d27a14;display:block">${esc(r.ex)} — cannot attend</small>`:''}${r.att?`<span class="tag ${r.att==='P'?'new':''}">${r.att==='P'?'Present':r.att==='E'?'Exempted':'Absent'}</span>`:''}${r.n&&r.n.mobile?`<a href="tel:${esc(r.n.mobile)}" style="text-decoration:none">📞</a>`:!r.n&&r.s.phone?`<a href="tel:${esc(String(r.s.phone).replace(/[^0-9+]/g,''))}" style="text-decoration:none">📞</a>`:''}</div>`).join('')||`<div class="empty">${tab==='list'?'No officials named yet.':'Every school has named its officials.'}</div>`}</div>
+   <div class="list">${(tab==='list'?nom:miss).map(r=>`<div class="row" style="align-items:flex-start"><div class="m"><b>${r.n?esc(r.n.name):esc(r.s.name)}</b><small>${esc(r.role)}${r.n?' · '+esc(r.s.name):''}${r.n&&r.n.desig?' · '+esc(r.n.desig):''}</small>${r.n&&r.n.auto?'<small style="color:#2f8a4a">Incharge as per the school\'s additional assignments</small>':r.n&&!r.n.set&&r.k!=='hoi'?'<small style="color:#d27a14">From school\'s last choice — not confirmed for this training</small>':''}</div>${r.ex?`<small style="color:#d27a14;display:block">${esc(r.ex)} — cannot attend</small>`:''}${r.att?`<span class="tag ${r.att==='P'?'new':''}">${r.att==='P'?'Present':r.att==='E'?'Exempted':'Absent'}</span>`:''}${r.n&&r.n.mobile?`<a href="tel:${esc(r.n.mobile)}" style="text-decoration:none">📞</a>`:!r.n&&r.s.phone?`<a href="tel:${esc(String(r.s.phone).replace(/[^0-9+]/g,''))}" style="text-decoration:none">📞</a>`:''}</div>`).join('')||`<div class="empty">${tab==='list'?'No officials named yet.':'Every school has named its officials.'}</div>`}</div>
    <p class="err" id="trerr"></p><div class="acts" style="margin-top:12px"><button id="trb">Back</button></div>`;
   $('dbody').querySelectorAll('[data-trt]').forEach(b=>b.onclick=()=>trView(id,b.dataset.trt));
   $('tre').onclick=()=>trEdit(id);$('trb').onclick=trAdmin;$('tratt').onclick=()=>trAtt(id);
@@ -1464,7 +1515,7 @@ function trSchool(){
   $('dt').textContent='Training';
   $('dbody').innerHTML=`<p class="help" style="margin-top:0">Training called by the Zonal Education Office. Name the official from your school for each duty.</p>
    ${L.length?L.map(t=>{const done=(s.trn||{})[t.id];return trCard(t,`<div class="list" style="margin-top:10px">${(()=>{const ex=trAvail(t,s);return t.roles.map(k=>{const n=trNom(t,s,k),a=(t.att||{})[sid+'|'+k]||(ex[k]?'E':'');return `<div class="row"><div class="m"><b>${n?esc(n.name):'<i>Not named yet</i>'}</b><small>${esc(trRole(t,k))}${n&&n.desig?' · '+esc(n.desig):''}</small>${ex[k]?`<small style="color:#d27a14">${esc(ex[k])} — exempted, need not attend</small>`:''}</div>${a?`<span class="tag ${a==='P'?'new':''}">${a==='P'?'Present':a==='E'?'Exempted':'Absent'}</span>`:''}</div>`}).join('')})()}</div>
-     ${trOver(t)?'':`<div class="acts" style="margin-top:8px"><button class="${done?'':'pri'}" data-trn2="${esc(t.id)}">${done?'Change officials':'Name the officials'}</button></div>`}`)}).join('')
+     ${trOver(t)?'':`<div class="acts" style="margin-top:8px"><button class="${done?'':'pri'}" data-trn2="${esc(t.id)}">${done?'Change officials':t.roles.every(k=>trNom(t,s,k))?'Confirm or change officials':'Name the officials'}</button></div>`}`)}).join('')
    :'<div class="empty">No training for your school right now.</div>'}`;
   $('dbody').querySelectorAll('[data-trn2]').forEach(b=>b.onclick=()=>trNomForm(b.dataset.trn2));openD();
 }
@@ -2893,7 +2944,7 @@ function vMyHome(){
     T('photos','photos','Photos',C.red,(s.photos||[]).length||''),
     T('mdm','cal','MDM reports',C.red),
     tile('data-go="mdm"','cal','MDM monthly',C.red)])+
-  grp('Apps &amp; account',C.slate,[salTile(),trTile(),pendTile(),grievTile(),infoTile(),ecTile(),inspTile(),ctTile(),tile('data-search="1"','search','Search','#0b7285'),meetTile(),jkTile(),dlTile(),onlineTile(),suggTile(),tile('data-out="1"','out','Sign out',C.ink)]);
+  grp('Apps &amp; account',C.slate,[salTile(),trTile(),addlTile(),pendTile(),grievTile(),infoTile(),ecTile(),inspTile(),ctTile(),tile('data-search="1"','search','Search','#0b7285'),meetTile(),jkTile(),dlTile(),onlineTile(),suggTile(),tile('data-out="1"','out','Sign out',C.ink)]);
 }
 
 function vAccounts(){
@@ -3550,6 +3601,7 @@ document.addEventListener('click',e=>{
   if(d.griev){openGriev();return}
   if(d.sal){openSal();return}
   if(d.trn){openTrn();return}
+  if(d.addl){openAddl();return}
   if(d.online){openOnline();return}
   if(d.stusum){openStuSum();return}
   if(d.dl){openDownloads();return}
