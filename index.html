@@ -2677,9 +2677,10 @@ function infoView(rid){
 }
 async function infoFill(rid){
   const r=S.info.find(x=>x.id===rid);const sid=mySid();if(!r||!sid)return;
-  const prev=respOf(rid,sid);const v=prev?.ans||{};const q=r.stu;
+  const prev=respOf(rid,sid);const v=prev?.ans||{};const req=!!r.stu,q=r.stu||{};let att=req||!!(prev?.stu||[]).length;
   $('dt').textContent=r.title;
-  let L=[];if(q){$('dbody').innerHTML='<div class="empty">Loading your students…</div>';openD();try{L=(STU[sid]||await stuLoad(sid))||[]}catch(x){$('dbody').innerHTML=`<div class="empty">${esc(stuErr(x))}</div><div class="acts"><button id="inb">Back</button></div>`;$('inb').onclick=openInfo;return}}
+  let L=[],stOk=true;$('dbody').innerHTML='<div class="empty">Loading your students…</div>';openD();
+  try{L=(STU[sid]||await stuLoad(sid))||[]}catch(x){if(req){$('dbody').innerHTML=`<div class="empty">${esc(stuErr(x))}</div><div class="acts"><button id="inb">Back</button></div>`;$('inb').onclick=openInfo;return}stOk=false}
   let okL=L.filter(x=>infoStuOk(q,x)).sort((a,b)=>STUC.indexOf(a.cls)-STUC.indexOf(b.cls)||String(a.sec||'').localeCompare(String(b.sec||''))||(num(a.roll)-num(b.roll))||a.name.localeCompare(b.name));
   const sel={};(prev?.stu||[]).forEach(x=>{if(okL.some(y=>y.id===x.id))sel[x.id]={...(x.x||{})}});
   const cols=q?.cols||[];let fc='all',fq='';
@@ -2694,8 +2695,9 @@ async function infoFill(rid){
    <form id="inf">
    ${/^https:\/\//i.test(r.link||'')?`<a href="${esc(r.link)}" target="_blank" rel="noopener" style="display:block;text-align:center;background:#0f9d58;color:#fff;font-weight:700;padding:13px;border-radius:14px;text-decoration:none;margin:6px 0 10px">Open the form / sheet ›</a><p class="help">Fill it there, then come back and tap <b>I have sent it</b> so the Zonal Office knows.</p>`:''}
    ${(r.fields||[]).map(fh).join('')}
-   ${q?`<div class="cxs" style="margin-top:14px"><i style="background:#7048e8">👩‍🎓</i>Students<span id="inn" style="color:#7048e8"></span></div>
-    <div style="border-radius:12px;padding:8px 12px;margin-bottom:8px;background:color-mix(in srgb,#7048e8 9%,var(--panel));font-size:13.5px"><b>Who to choose:</b> ${esc(infoCrit(q))}${q.max?` · up to ${q.max}`:''}<br><small class="help" style="margin:0">${okL.length} of your ${L.length} enrolled students match</small></div>
+   ${stOk&&!req?`<button type="button" class="cxbtn g" id="inatt" ${att?'hidden':''} style="width:100%;margin-top:12px;border-style:dashed;color:#7048e8">👩‍🎓 Attach list of students (optional)</button>`:''}
+   ${stOk?`<div id="instu" ${att?'':'hidden'}><div class="cxs" style="margin-top:14px"><i style="background:#7048e8">👩‍🎓</i>Students<span id="inn" style="color:#7048e8"></span></div>
+    <div style="border-radius:12px;padding:8px 12px;margin-bottom:8px;background:color-mix(in srgb,#7048e8 9%,var(--panel));font-size:13.5px"><b>Who to choose:</b> ${req?esc(infoCrit(q)):'Any of your students, as needed for this information'}${q.max?` · up to ${q.max}`:''}<br><small class="help" style="margin:0">${req?`${okL.length} of your ${L.length} enrolled students match`:`${L.length} enrolled students`} · tap a name to tick it</small>${req?'':'<br><button type="button" id="indet" style="margin-top:6px;font-size:12.5px;padding:4px 10px;border-radius:8px;color:#c8371e">✕ Remove list</button>'}</div>
     ${okL.length?`<div style="display:flex;gap:6px;margin-bottom:8px"><select id="infc" style="${inp};flex:0 0 36%"><option value="all">All classes</option>${cs.map(c=>`<option value="${c}">${clsN(c)}</option>`).join('')}</select><input id="infq" type="search" placeholder="Search name or roll no." style="${inp};flex:1"><button type="button" id="infa" style="${inp};flex:none;font-weight:600">All</button></div><div id="insl"></div>`
      :`<div class="empty" style="padding:14px" id="innone">${L.length?'None of your enrolled students match these conditions.':'No students are enrolled for your school yet.'} You can add them below.</div><div id="insl"></div>`}
     <button type="button" class="cxbtn g" id="inmadd" style="width:100%;margin-top:6px;border-style:dashed">＋ Add student manually</button>
@@ -2709,17 +2711,19 @@ async function infoFill(rid){
       <label style="font-size:12px;color:var(--mute)">Date of birth<input id="imd" type="date" style="${inp};width:100%;margin-top:2px"></label><label style="font-size:12px;color:var(--mute)">Admission No.<input id="ima" style="${inp};width:100%;margin-top:2px"></label></div>
      <p class="err" id="ime" style="margin:6px 0 0"></p>
      <div style="display:flex;gap:6px;margin-top:8px;justify-content:flex-end"><button type="button" class="cxbtn g" id="imx" style="height:38px">Cancel</button><button type="button" class="cxbtn" id="imok" style="height:38px;background:#7048e8">Add &amp; tick</button></div>
-    </div>`:''}
+    </div></div>`:''}
    ${field({k:'inrem',l:'Remarks (optional)',t:'textarea'},prev?.rem||'')}
    <p class="err" id="inerr"></p>
-   <div class="acts"><button type="button" id="inb">Back</button><button class="pri">${r.link&&!(r.fields||[]).length&&!q?'I have sent it':prev?'Send again':'Send'}</button></div></form>`;
+   <div class="acts"><button type="button" id="inb">Back</button><button class="pri">${r.link&&!(r.fields||[]).length&&!req?'I have sent it':prev?'Send again':'Send'}</button></div></form>`;
   const cnt=()=>{if($('inn'))$('inn').textContent=Object.keys(sel).length+(q.max?'/'+q.max:'')+' selected'};
+  if($('inatt'))$('inatt').onclick=()=>{att=true;$('instu').hidden=false;$('inatt').hidden=true;$('instu').scrollIntoView({block:'start',behavior:'smooth'})};
+  if($('indet'))$('indet').onclick=()=>{att=false;Object.keys(sel).forEach(k=>delete sel[k]);$('instu').hidden=true;$('inatt').hidden=false;cnt();draw()};
   const draw=()=>{if(!$('insl'))return;const qq=fq.trim().toLowerCase();const H=okL.filter(x=>(fc==='all'||x.cls===fc)&&(!qq||x.name.toLowerCase().includes(qq)||String(x.roll||'')===qq));
     $('insl').innerHTML=H.map(x=>{const on=x.id in sel;return `<div class="cxpk ${on?'on':''}" style="flex-wrap:wrap;--x:1"><label style="display:flex;gap:10px;align-items:center;flex:1;min-width:100%"><input type="checkbox" data-isu="${esc(x.id)}" ${on?'checked':''} style="accent-color:#7048e8"><div class="cxav">${esc(ini(x.name))}</div><span style="flex:1"><b style="font-weight:600">${esc(x.name)}</b><br><small style="color:var(--mute)">${esc([clsN(x.cls)+(x.sec?' '+x.sec:''),x.roll&&'Roll '+x.roll,GEN[x.gen],x.eco,x.cat,x.cwsn==='Yes'&&'CWSN'].filter(Boolean).join(' · '))}</small></span></label>
       ${on&&cols.length?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%;margin-top:6px">${cols.map(c=>c.t==='yesno'?`<select data-isx="${esc(x.id)}|${c.id}" style="${inp}"><option value="">${esc(c.l)}…</option>${['Yes','No'].map(o=>`<option ${sel[x.id][c.id]===o?'selected':''}>${o}</option>`).join('')}</select>`:`<input data-isx="${esc(x.id)}|${c.id}" ${c.t==='number'?'inputmode="decimal"':''} value="${esc(sel[x.id][c.id]??'')}" placeholder="${esc(c.l)}" style="${inp}">`).join('')}</div>`:''}</div>`}).join('')||(okL.length?'<div class="empty" style="padding:14px">No student matches.</div>':'');
     $('insl').querySelectorAll('[data-isu]').forEach(c=>c.onchange=()=>{const id=c.dataset.isu;if(c.checked)sel[id]=sel[id]||{};else delete sel[id];cnt();draw()});
     $('insl').querySelectorAll('[data-isx]').forEach(c=>c.oninput=c.onchange=()=>{const [id,k]=c.dataset.isx.split('|');sel[id][k]=c.value})};
-  if(q){draw();cnt();
+  if(stOk){draw();cnt();
     const mf=$('inmf');const mclr=()=>{['imn','imf','ims','imr','imd','ima'].forEach(k=>$(k).value='');$('imc').value='';ISC.forEach(([k])=>{if(!q[k])$('im_'+k).value=''});$('ime').textContent=''};
     ['imn','imc','im_gen'].forEach(k=>$(k).addEventListener('input',()=>$('ime').textContent=''));
     $('inmadd').onclick=()=>{mf.hidden=false;$('inmadd').hidden=true;$('imn').focus()};
@@ -2742,10 +2746,10 @@ async function infoFill(rid){
   $('inf').onsubmit=e=>{e.preventDefault();const ans={};
     for(const [i,f] of (r.fields||[]).entries()){const x=$('f_q'+i).value.trim();if(f.req&&!x){$('inerr').textContent='Please answer: '+f.l;return}ans[f.id]=f.t==='number'&&x!==''?num(x):x}
     if(r.closed){$('inerr').textContent='This request has been closed by the Zonal Office.';return}
-    let stu;if(q){stu=okL.filter(x=>x.id in sel).map(x=>({id:x.id,name:x.name,cls:x.cls,sec:x.sec||'',gen:x.gen||'',x:Object.fromEntries(cols.map(c=>[c.id,String(sel[x.id][c.id]??'').trim()]))}));
+    let stu;if(att){stu=okL.filter(x=>x.id in sel).map(x=>({id:x.id,name:x.name,cls:x.cls,sec:x.sec||'',gen:x.gen||'',x:Object.fromEntries(cols.map(c=>[c.id,String(sel[x.id][c.id]??'').trim()]))}));
       if(q.max&&stu.length>q.max){$('inerr').textContent=`Only ${q.max} students can be sent. You have ticked ${stu.length}.`;return}
-      if(!stu.length&&!confirm('You have not ticked any student. Send “no student matches” to the Zonal Office?'))return}
-    const rec={id:rid+'_'+sid,req:rid,school:sid,ans,rem:$('f_inrem').value.trim(),at:new Date().toISOString()};if(q)rec.stu=stu;
+      if(req&&!stu.length&&!confirm('You have not ticked any student. Send “no student matches” to the Zonal Office?'))return}
+    const rec={id:rid+'_'+sid,req:rid,school:sid,ans,rem:$('f_inrem').value.trim(),at:new Date().toISOString()};if(att)rec.stu=stu;
     save('infor',rec);toast('Sent to Zonal Office');infoFill(rid)};
   openD();
 }
@@ -2769,7 +2773,7 @@ function infoLetterForm(r,sid){
 /* the school's reply as a printable letter, on the school's heading */
 function infoLetter(r,sid,x,SL,er){
   const s=school(sid);if(!s||!x){if(er)er.textContent='Send the information first.';return}
-  const det=id=>(SL||[]).find(y=>y.id===id)||{};const q=r.stu,cols=q?.cols||[];
+  const det=id=>(SL||[]).find(y=>y.id===id)||{};const q=r.stu||(x.stu?{}:null),cols=q?.cols||[];
   const LT=x.let||{};const dt=(LT.dt?new Date(LT.dt+'T00:00'):new Date(x.at)).toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'});
   const head=s.staff?null:S.staff.find(y=>y.school===sid&&/principal|headmaster|head teacher|incharge/i.test(y.desig||''));
   const hoi=s.head||head?.name||'';
@@ -2792,7 +2796,7 @@ function infoLetter(r,sid,x,SL,er){
    <p>${esc(LT.sal||'Sir,')}</p>
    <p>With reference to the subject cited above${r.at?` and your request dated ${esc(new Date(r.at).toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'}))}`:''}, the required information in respect of this institution is submitted as under:</p>
    ${qa?`<table><thead><tr><th>S. No.</th><th>Particulars</th><th>Information</th></tr></thead><tbody>${qa}</tbody></table>`:''}
-   ${q?`<p style="margin:12px 0 4px"><b>List of students</b> (${esc(infoCrit(q))}): ${St.length}</p>${St.length?`<table><thead><tr>${sh.map(h=>`<th>${esc(h[0])}</th>`).join('')}</tr></thead><tbody>${St.map(srow).join('')}</tbody></table>`:'<p><i>No student of this institution falls under the above conditions.</i></p>'}`:''}
+   ${q?`<p style="margin:12px 0 4px"><b>List of students</b>${r.stu?' ('+esc(infoCrit(q))+')':''}: ${St.length}</p>${St.length?`<table><thead><tr>${sh.map(h=>`<th>${esc(h[0])}</th>`).join('')}</tr></thead><tbody>${St.map(srow).join('')}</tbody></table>`:'<p><i>No student of this institution falls under the above conditions.</i></p>'}`:''}
    ${x.rem?`<p><b>Remarks:</b> ${esc(x.rem)}</p>`:''}
    <p class="cert">Certified that the above information is correct as per the records of the institution.</p>
    <div class="sg"><div class="seal">School seal</div><div class="r"><div style="border-top:1px solid #111;padding-top:4px"><b>Head of Institution</b></div>${hoi?esc(hoi)+'<br>':''}${esc(s.name)}</div></div>`;
@@ -2823,8 +2827,8 @@ function infoEdit(rid){
    <p class="help" style="margin-top:-6px">Paste a Google Form or Google Sheet link if you collect it there. Make sure the sheet is shared so schools can edit it.</p>
    <div class="sec">Questions for schools ${has?'<small class="help">(some schools already replied — changing questions may leave old answers unmatched)</small>':''}</div>
    <div id="iflds"></div><button type="button" id="iadd" style="margin:6px 0 12px">+ Add question</button>
-   <div class="sec">List of students (optional)</div>
-   <label style="display:flex;gap:10px;align-items:flex-start;font-size:15px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)"><input type="checkbox" id="isel" ${r0?.stu?'checked':''} style="width:20px;height:20px;flex:none;margin-top:2px"><span><b>Schools must pick students</b><br><small class="help" style="margin:0">They choose from their enrolled students who match the conditions below</small></span></label>
+   <div class="sec">👩‍🎓 List of students</div>
+   <label style="display:flex;gap:10px;align-items:flex-start;font-size:15px;padding:12px;border:2px solid #7048e8;border-radius:12px;background:color-mix(in srgb,#7048e8 8%,var(--panel))"><input type="checkbox" id="isel" ${r0?.stu?'checked':''} style="width:20px;height:20px;flex:none;margin-top:2px"><span><b>Schools must pick students</b><br><small class="help" style="margin:0">Tick this and set the conditions (class, gender, category…). Schools then choose from their enrolled students who match.</small></span></label>
    <div id="istu" ${r0?.stu?'':'hidden'} style="border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:10px 12px;margin-top:-8px;background:var(--bg)">
     <div class="two">${field({k:'isc1',l:'Classes from',t:'select',o:[['','Any'],...STUC.map(c=>[c,clsN(c)])]},r0?.stu?.c1||'')}${field({k:'isc2',l:'to',t:'select',o:[['','Any'],...STUC.map(c=>[c,clsN(c)])]},r0?.stu?.c2||'')}</div>
     <div class="two">${ISC.map(([k,l,o])=>field({k:'is'+k,l,t:'select',o:[['','Any'],...o]},r0?.stu?.[k]||'')).join('')}</div>
@@ -2874,7 +2878,7 @@ function infoResults(rid,tab){
   const r=S.info.find(x=>x.id===rid);if(!r)return openInfoAdmin();tab=tab||'sent';
   const rows=infoRows(r);const sent=rows.filter(o=>o.x),pend=rows.filter(o=>!o.x);
   $('dt').textContent=r.title;
-  const stH=x=>r.stu?`<div style="font-size:14px;margin:4px 0"><span class="help" style="margin:0">Students (${(x.stu||[]).length}):</span> ${(x.stu||[]).map(y=>esc(y.name)+' ('+esc(clsN(y.cls)+(y.sec?' '+y.sec:''))+')').join(', ')||'none match'}</div>`:'';
+  const stH=x=>r.stu||x.stu?`<div style="font-size:14px;margin:4px 0"><span class="help" style="margin:0">Students (${(x.stu||[]).length}):</span> ${(x.stu||[]).map(y=>esc(y.name)+' ('+esc(clsN(y.cls)+(y.sec?' '+y.sec:''))+')').join(', ')||'none match'}</div>`:'';
   const ansH=(x)=>stH(x)+(r.fields||[]).map(f=>`<div style="font-size:14px;margin:3px 0"><span class="help" style="margin:0">${esc(f.l)}${/[?:]$/.test(f.l)?'':':'}</span> <b>${esc(x.ans?.[f.id]??'—')}</b></div>`).join('')+(x.rem?`<div style="font-size:14px;margin:3px 0"><span class="help" style="margin:0">Remarks:</span> ${esc(x.rem)}</div>`:'');
   const tot=(r.fields||[]).filter(f=>f.t==='number').map(f=>[f.l,sent.reduce((a,o)=>a+num(o.x.ans?.[f.id]),0)]);
   $('dbody').innerHTML=`${r.note?`<p class="help" style="margin-top:0;white-space:pre-wrap">${esc(r.note)}</p>`:''}
@@ -2886,12 +2890,12 @@ function infoResults(rid,tab){
    <div>${tab==='sent'?(sent.length?sent.map(({s,x})=>`<div style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;background:var(--panel)"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(s.name)}</b><small class="help" style="margin:0;white-space:nowrap">${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}</small></div>${ansH(x)}<button type="button" data-irl="${esc(s.id)}" style="margin-top:6px;font-size:13px;padding:5px 12px;border-radius:9px">🖨 School's letter</button></div>`).join(''):'<div class="empty">No school has sent it yet.</div>')
      :(pend.length?`<div class="list">${pend.map(({s})=>`<div class="row"><div class="m"><b>${esc(s.name)}</b><small>${esc([s.udise&&'UDISE '+s.udise,s.head].filter(Boolean).join(' · '))}</small></div>${s.phone?`<a href="tel:${esc(String(s.phone).replace(/[^0-9+]/g,''))}" style="text-decoration:none;font-weight:600">📞</a>`:''}</div>`).join('')}</div>`:'<div class="empty">All schools have sent it.</div>')}</div>
    <p class="err" id="irerr"></p>
-   <div class="acts" style="margin-top:12px;flex-wrap:wrap"><button id="irback">Back</button><button id="iredit">Edit</button><button id="irclose">${r.closed?'Reopen':'Close'}</button><button class="pri" id="irdl">Download</button>${r.stu?'<button class="pri" id="irds">Download students</button>':''}</div>`;
+   <div class="acts" style="margin-top:12px;flex-wrap:wrap"><button id="irback">Back</button><button id="iredit">Edit</button><button id="irclose">${r.closed?'Reopen':'Close'}</button><button class="pri" id="irdl">Download</button>${r.stu||sent.some(o=>o.x.stu)?'<button class="pri" id="irds">Download students</button>':''}</div>`;
   $('dbody').querySelectorAll('[data-irt]').forEach(b=>b.onclick=()=>infoResults(rid,b.dataset.irt));
   $('irback').onclick=openInfoAdmin;$('iredit').onclick=()=>infoEdit(rid);
   let ALL=null;const allStu=async()=>{if(ALL)return ALL;try{ALL=await FB.stuAll()}catch(e){ALL={}}return ALL};
   $('dbody').querySelectorAll('[data-irl]').forEach(b=>b.onclick=async()=>{const sid=b.dataset.irl;const A=await allStu();infoLetter(r,sid,respOf(rid,sid),A[sid]||[],$('irerr'))});
-  if($('irds'))$('irds').onclick=async()=>{if(!dls){$('irerr').textContent='Download is not available here.';return}const A=await allStu();const cols=r.stu.cols||[];const rows2=[];
+  if($('irds'))$('irds').onclick=async()=>{if(!dls){$('irerr').textContent='Download is not available here.';return}const A=await allStu();const cols=r.stu?.cols||[];const rows2=[];
     sent.forEach(({s,x})=>(x.stu||[]).forEach(y=>{const d=(A[s.id]||[]).find(z=>z.id===y.id)||{};rows2.push([s.name,s.udise,y.name,d.fa||'',clsN(y.cls),y.sec||'',d.roll||'',GEN[y.gen]||'',d.eco||'',d.cat||'',d.cwsn||'',d.dob||'',d.adm||'',...cols.map(c=>y.x?.[c.id]??'')])}));
     try{await dls.save({filename:('Zone Trehgam - '+r.title.replace(/[^A-Za-z0-9 ]/g,'').trim().slice(0,50)+' - students - '+today()+'.csv').replace(/ +/g,' '),data:toCsv(['School','UDISE','Student','Guardian','Class','Section','Roll No.','Gender','Category','Category 2','CWSN','Date of birth','Adm. No.',...cols.map(c=>c.l)],rows2)});toast('Downloaded')}catch(x){$('irerr').textContent=x&&x.code==='declined'?'Download cancelled.':'Could not download.'}};
   $('irclose').onclick=()=>{save('info',{...r,closed:!r.closed});toast(r.closed?'Reopened':'Closed — schools can no longer send');infoResults(rid,tab)};
