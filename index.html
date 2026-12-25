@@ -2014,7 +2014,20 @@ const CT_CAT=['Debate','Quiz','Essay writing','Painting / drawing','Poster makin
 const POS=[['1','1st position',10],['2','2nd position',7],['3','3rd position',5],['c','Consolation',3],['p','Participated',1]];
 const posOf=k=>POS.find(p=>p[0]===k);
 const ctSt={open:'Open for participation',closed:'Participation closed',result:'Results declared'};
-const ctFor=(e,s)=>!e.cats||!e.cats.length||e.cats.includes(s?.cat);
+const ctFor=(e,s)=>!!s&&(!e.cats||!e.cats.length||e.cats.includes(s.cat))&&(!e.mg||e.mg==='all'||(e.mg==='Private')===isPvt(s));
+const ctForTxt=e=>({Govt:'Government',Private:'Private'}[e.mg]||'Government and private')+' · '+(e.cats&&e.cats.length?e.cats.map(catName).join(', '):'all categories');
+const ctClsTxt=e=>e.c1||e.c2?(e.c1?clsN(e.c1):'KG')+' to '+(e.c2?clsN(e.c2):'Class 12'):e.cls||'';
+const ctClsOk=(e,c)=>{if(!e.c1&&!e.c2)return true;const i=STUC.indexOf(c);return i>=STUC.indexOf(e.c1||'KG')&&i<=STUC.indexOf(e.c2||'12')};
+const ctK=(x,i)=>x.id||'i'+i;
+const ctA=(e,sid)=>{const a=(e.att||{})[sid]||{};return {s:a.s||{},t:a.t||{}}};
+const ctWin=(e,sid,x)=>{const r=(e.res||{})[sid]||{};if(!r.pos||r.pos==='p'||!r.win)return '';const n=String(x.name||'').trim().toLowerCase();return n&&r.win.toLowerCase().split(/[,;&\/]| and /).map(v=>v.trim()).includes(n)?posOf(r.pos)[1]:''};
+/* everyone marked present, in a fixed order (school name, then list order) */
+function ctPresent(e,kind){const out=[];ctParts(e.id).sort((a,b)=>sname(a.school).localeCompare(sname(b.school))).forEach(p=>{const s=school(p.school),a=ctA(e,p.school);
+  (kind==='s'?p.students:p.teachers||[]).forEach((x,i)=>{const k=ctK(x,i);if(a[kind][k])out.push({p,s,x,k})})});return out}
+const ctNo=(e,kind,i)=>'ZEO/CUL/'+String(e.date||'').replace(/-/g,'')+'/'+(kind==='s'?'C':'D')+'-'+(i+1);
+const ctUrl=(e,sid,kind,k)=>location.origin+location.pathname+'?cv='+encodeURIComponent([e.id,sid,kind,k].join('~'));
+const ctSigs=e=>`<div class="sigs"><div><div class="ln"></div><b>Event Incharge</b>${e.inc?'<br>'+esc(e.inc):''}${e.incd?'<br><small>'+esc(e.incd)+'</small>':''}</div><div><div class="ln"></div><b>Zonal Education Officer</b><br>Trehgam</div></div>`;
+const ctWhen=e=>[fdate(e.date),e.venue].filter(Boolean).join(' · ');
 const partOf=(eid,sid)=>S.cpart.find(x=>x.id===eid+'_'+sid);
 const ctRes=p=>((S.cev.find(e=>e.id===p.ev)||{}).res||{})[p.school]||{};
 const ctParts=eid=>S.cpart.filter(x=>x.ev===eid&&school(x.school)).map(p=>({...p,res:ctRes(p)}));
@@ -2024,7 +2037,7 @@ function ctBoard(){const t={};S.cpart.forEach(p=>{const e=S.cev.find(x=>x.id===p
   const o=t[p.school]=t[p.school]||{pts:0,f:0,s:0,th:0,ev:0};o.pts+=pt;o.ev++;if(k==='1')o.f++;if(k==='2')o.s++;if(k==='3')o.th++});
   return Object.entries(t).map(([sid,o])=>({sid,...o})).sort((a,b)=>b.pts-a.pts||b.f-a.f||b.s-a.s||sname(a.sid).localeCompare(sname(b.sid)))}
 const evCard=e=>{const n=ctParts(e.id).length;const col=e.status==='open'?'#2f8a4a':e.status==='result'?'#d6336c':'#55606e';
-  return `<button class="row" data-cev="${esc(e.id)}"><div class="av" style="border-radius:12px;background:color-mix(in srgb,${col} 14%,transparent);color:${col}">${svg('star')}</div><div class="m"><b>${esc(e.title)}</b><small>${esc([e.cat,e.date&&fdate(e.date),n+' school'+(n===1?'':'s')].filter(Boolean).join(' · '))}</small><small style="color:${col};font-weight:600">${ctSt[e.status]||''}</small></div></button>`};
+  return `<button class="row" data-cev="${esc(e.id)}"><div class="av" style="border-radius:12px;background:color-mix(in srgb,${col} 14%,transparent);color:${col}">${svg('star')}</div><div class="m"><b>${esc(e.title)}</b><small>${esc([e.cat,e.date&&fdate(e.date),n+' school'+(n===1?'':'s')].filter(Boolean).join(' · '))}</small><small style="color:${col};font-weight:600">${ctSt[e.status]||''}</small>${mySid()&&ctPresSch(e).some(p=>p.school===mySid())?'<small style="color:#8a5a00;font-weight:600">🏅 Certificate ready</small>':''}</div></button>`};
 function openCult(){
   const sid=mySid(),sc=school(sid);
   const ev=[...S.cev].filter(e=>!sid||ctFor(e,sc)).sort((a,b)=>({open:0,closed:1,result:2}[a.status]-{open:0,closed:1,result:2}[b.status])||String(b.date).localeCompare(String(a.date)));
@@ -2045,26 +2058,38 @@ function ctEvent(eid,tab){
   const e=S.cev.find(x=>x.id===eid);if(!e)return openCult();
   const sid=mySid();const mine=sid&&partOf(eid,sid);const ps=ctParts(eid);
   const ranked=[...ps].sort((a,b)=>(posOf(b.res?.pos)?.[2]||0)-(posOf(a.res?.pos)?.[2]||0)||sname(a.school).localeCompare(sname(b.school)));
-  const pl=p=>`<div style="font-size:14px;margin-top:6px">${(p.students||[]).length?`<div><span class="help" style="margin:0">Students:</span> ${p.students.map(s=>`${esc(s.name)}${s.cls?' ('+esc(ecCls(s.cls))+')':''}${s.item?' – '+esc(s.item):''}`).join(', ')}</div>`:''}${(p.teachers||[]).length?`<div style="margin-top:3px"><span class="help" style="margin:0">Teachers:</span> ${p.teachers.map(t=>esc(t.name)+(t.role?' ('+esc(t.role)+')':'')).join(', ')}</div>`:''}</div>`;
+  const pl=p=>{const a=ctA(e,p.school),mk=(o,k)=>e.att&&e.att[p.school]?(o[k]?' <b style="color:#2f8a4a">✓</b>':' <span style="color:#c8371e">✗</span>'):'';return `<div style="font-size:14px;margin-top:6px">${(p.students||[]).length?`<div><span class="help" style="margin:0">Students (${p.students.length}):</span> ${p.students.map((s,i)=>`${esc(s.name)}${s.cls?' ('+esc(clsN(s.cls))+(s.sec?' '+esc(s.sec):'')+')':''}${s.item?' – '+esc(s.item):''}${mk(a.s,ctK(s,i))}`).join(', ')}</div>`:''}${(p.teachers||[]).length?`<div style="margin-top:3px"><span class="help" style="margin:0">Escort teachers:</span> ${p.teachers.map((t,i)=>esc(t.name)+(t.desig?' ('+esc(t.desig)+')':t.role&&t.role!=='Escort'?' ('+esc(t.role)+')':'')+mk(a.t,ctK(t,i))).join(', ')}</div>`:''}</div>`};
+  const elig=S.schools.filter(x=>ctFor(e,x)).sort((a,b)=>a.name.localeCompare(b.name)),notReg=elig.filter(x=>!partOf(eid,x.id));
+  const nS=ps.reduce((n,p)=>n+(p.students||[]).length,0),nT=ps.reduce((n,p)=>n+(p.teachers||[]).length,0);
   $('dt').textContent=e.title;
   $('dbody').innerHTML=`<div style="border-radius:16px;padding:14px;background:color-mix(in srgb,#d6336c 8%,var(--panel));border:1px solid var(--line)">
     <small style="color:#d6336c;font-weight:700">${esc(e.cat||'Cultural event')} · ${esc(ctSt[e.status]||'')}</small>
-    ${kvH([['Event date',fdate(e.date)],['Venue',e.venue],['Register by',fdate(e.regBy)],['For',e.cats?.length?catName(e.cats[0])+' schools':'All schools'],['Eligible classes',e.cls],['Students per school',e.maxS?'Up to '+e.maxS:''],['Teachers per school',e.maxT?'Up to '+e.maxT:'']])}
+    ${kvH([['Event date',fdate(e.date)],['Venue',e.venue],['Register by',fdate(e.regBy)],['For',ctForTxt(e)],['Eligible classes',ctClsTxt(e)],['Event incharge',[e.inc,e.incd].filter(Boolean).join(', ')],['Students per school',e.maxS?'Up to '+e.maxS:''],['Escort teachers per school',e.maxT?'Up to '+e.maxT:'']])}
     ${e.desc?`<p style="white-space:pre-wrap;margin:10px 0 0;font-size:14px">${esc(e.desc)}</p>`:''}</div>
+   ${sid&&ctPresSch(e).some(p=>p.school===sid)?`<div style="margin-top:12px;border-radius:14px;padding:12px;background:color-mix(in srgb,#8a5a00 9%,var(--panel));border:1px solid var(--line)"><b>🏅 Our participation certificate</b><p class="help" style="margin:4px 0 8px">With QR code. Lists the students and escort teachers marked present${e.status==='result'?' and their merit':''}.</p><div class="acts" style="margin:0"><button class="pri" id="ctmy">View / Print certificate</button></div><p class="err" id="ctmye"></p></div>`:''}
    ${sid?`<div class="acts" style="margin-top:12px">${e.status==='open'?`<button class="pri" id="ctjoin">${mine?'Edit our participants':'Participate — add students & teachers'}</button>`:mine?'':'<p class="help">Participation is closed.</p>'}</div>`:''}
-   ${isAdmin()?`<div class="acts" style="margin-top:12px;flex-wrap:wrap"><button id="ctedit">Edit event</button>${e.status==='open'?'<button id="ctclose">Close participation</button>':''}<button class="pri" id="ctres">${e.status==='result'?'Edit results':'Enter results'}</button></div><div class="acts" style="margin-top:8px"><button id="ctdl">Download participants</button></div><p class="err" id="cterr"></p>`:''}
+   ${isAdmin()?`<div class="acts" style="margin-top:12px;flex-wrap:wrap"><button id="ctedit">Edit event</button>${e.status==='open'?'<button id="ctclose">Close participation</button>':''}<button class="pri" id="ctres">${e.status==='result'?'Edit results':'Enter results'}</button></div><div class="acts" style="margin-top:8px;flex-wrap:wrap"><button class="pri" id="ctatt">Mark attendance</button><button id="ctlist">School-wise list (print)</button><button id="ctdl">Download (Excel)</button></div>
+   <div class="acts" style="margin-top:8px;flex-wrap:wrap"><button id="ctcert">Student certificates</button><button id="ctsch">School certificates</button><button id="ctslip">Escort duty slips</button></div><p class="err" id="cterr"></p>`:''}
    ${e.status==='result'&&ranked.some(p=>p.res?.pos)?`<div class="sec">🏆 Results</div><div class="list">${ranked.filter(p=>p.res?.pos&&p.res.pos!=='p').map(p=>`<div class="row" style="align-items:flex-start"><div class="av" style="border-radius:50%;background:${{1:'#ffd43b',2:'#ced4da',3:'#e8a87c'}[p.res.pos]||'#f3d9fa'};color:#3b3530;font-size:13px">${p.res.pos==='c'?'C':esc(p.res.pos)}</div><div class="m"><b>${esc(sname(p.school))}</b><small>${esc(posOf(p.res.pos)[1])}${p.res.win?' · '+esc(p.res.win):''}</small>${p.res.rem?`<small>${esc(p.res.rem)}</small>`:''}</div></div>`).join('')||'<div class="empty">No positions given.</div>'}</div>`:''}
-   <div class="sec">Participating schools (${ps.length})</div>
-   ${ps.length?ranked.map(p=>`<div style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;background:var(--panel)"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(sname(p.school))}</b>${e.status==='result'&&p.res?.pos?`<small style="font-weight:700;color:#d6336c;white-space:nowrap">${esc(posOf(p.res.pos)[1])}</small>`:''}</div>${pl(p)}</div>`).join(''):'<div class="empty">No school has registered yet.</div>'}
+   ${isAdmin()?`<p class="help" style="margin:14px 0 0">${ps.length} of ${elig.length} eligible schools registered · ${nS} students · ${nT} escort teachers</p><div class="chips" style="margin-top:8px"><button class="chip" data-ctt="reg" aria-pressed="${tab!=='not'}">Registered<i>${ps.length}</i></button><button class="chip" data-ctt="not" aria-pressed="${tab==='not'}">Not registered<i>${notReg.length}</i></button></div>`:`<div class="sec">Participating schools (${ps.length})</div>`}
+   ${isAdmin()&&tab==='not'?`<div class="list">${notReg.map(x=>`<div class="row"><div class="m"><b>${esc(x.name)}</b><small>${esc([catName(x.cat),mgName(x),x.udise&&'UDISE '+x.udise].filter(Boolean).join(' · '))}</small></div>${x.phone?`<a href="tel:${esc(String(x.phone).replace(/[^0-9+]/g,''))}" style="text-decoration:none">📞</a>`:''}</div>`).join('')||'<div class="empty">Every eligible school has registered.</div>'}</div>`:
+   ps.length?ranked.map(p=>`<div style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;background:var(--panel)"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(sname(p.school))}${isAdmin()?` <small style="font-weight:400;color:var(--mute)">· ${(p.students||[]).length} students, ${(p.teachers||[]).length} escorts</small>`:''}</b>${e.status==='result'&&p.res?.pos?`<small style="font-weight:700;color:#d6336c;white-space:nowrap">${esc(posOf(p.res.pos)[1])}</small>`:''}</div>${pl(p)}</div>`).join(''):'<div class="empty">No school has registered yet.</div>'}
    <div class="acts" style="margin-top:12px"><button id="ctback">Back</button></div>`;
   $('ctback').onclick=openCult;
   if($('ctjoin'))$('ctjoin').onclick=()=>ctJoin(eid);
   if($('ctedit'))$('ctedit').onclick=()=>ctEdit(eid);
   if($('ctclose'))$('ctclose').onclick=()=>{save('cev',{...e,status:'closed'});toast('Participation closed');ctEvent(eid)};
   if($('ctres'))$('ctres').onclick=()=>ctResults(eid);
-  if($('ctdl'))$('ctdl').onclick=async()=>{const rows=[];ps.forEach(p=>{const s=school(p.school);(p.students||[]).forEach(x=>rows.push([s?.name,s?.udise,'Student',x.name,x.cls?ecCls(x.cls):'',x.item,p.res?.pos?posOf(p.res.pos)[1]:'']));(p.teachers||[]).forEach(x=>rows.push([s?.name,s?.udise,'Teacher',x.name,'',x.role,p.res?.pos?posOf(p.res.pos)[1]:'']))});
+  $('dbody').querySelectorAll('[data-ctt]').forEach(b=>b.onclick=()=>ctEvent(eid,b.dataset.ctt));
+  if($('ctatt'))$('ctatt').onclick=()=>ctAtt(eid);
+  if($('ctlist'))$('ctlist').onclick=()=>ctList(e,$('cterr'));
+  if($('ctcert'))$('ctcert').onclick=()=>ctCerts(e,$('cterr'));
+  if($('ctslip'))$('ctslip').onclick=()=>ctSlips(e,$('cterr'));
+  if($('ctsch'))$('ctsch').onclick=()=>ctSchCert(e,$('cterr'));
+  if($('ctmy'))$('ctmy').onclick=()=>ctSchCert(e,$('ctmye'),sid);
+  if($('ctdl'))$('ctdl').onclick=async()=>{const rows=[];ps.forEach(p=>{const s=school(p.school),a=ctA(e,p.school),m=e.att&&e.att[p.school],at=(o,k)=>m?(o[k]?'Present':'Absent'):'';(p.students||[]).forEach((x,i)=>rows.push([s?.name,s?.udise,mgName(s),'Student',x.name,x.cls?clsN(x.cls)+(x.sec?' '+x.sec:''):'',x.item,at(a.s,ctK(x,i)),p.res?.pos?posOf(p.res.pos)[1]:'']));(p.teachers||[]).forEach((x,i)=>rows.push([s?.name,s?.udise,mgName(s),'Escort teacher',x.name,'',x.desig||x.role,at(a.t,ctK(x,i)),p.res?.pos?posOf(p.res.pos)[1]:'']))});
     if(!rows.length){$('cterr').textContent='No participants yet.';return}if(!dls){$('cterr').textContent='Download is not available here.';return}
-    try{await dls.save({filename:('Zone Trehgam - '+e.title.replace(/[^A-Za-z0-9 ]/g,'').trim().slice(0,50)+' - participants.csv').replace(/ +/g,' '),data:toCsv(['School','UDISE','Type','Name','Class','Item / role','School result'],rows)});toast('Downloaded')}catch(x){$('cterr').textContent=x&&x.code==='declined'?'Download cancelled.':'Could not download.'}};
+    try{await dls.save({filename:('Zone Trehgam - '+e.title.replace(/[^A-Za-z0-9 ]/g,'').trim().slice(0,50)+' - participants.csv').replace(/ +/g,' '),data:toCsv(['School','UDISE','Govt / Private','Type','Name','Class','Item / designation','Attendance','School result'],rows)});toast('Downloaded')}catch(x){$('cterr').textContent=x&&x.code==='declined'?'Download cancelled.':'Could not download.'}};
   openD();
 }
 function ctEdit(eid){
@@ -2073,55 +2098,161 @@ function ctEdit(eid){
   $('dbody').innerHTML=`<form id="cef">${field({k:'cetitle',l:'Event name',t:'text',req:1},e0?.title||'')}
    <div class="two">${field({k:'cecat',l:'Type of event',t:'text',req:1,dl:CT_CAT},e0?.cat||'')}${field({k:'cedate',l:'Event date',t:'date',req:1},e0?.date||'')}</div>
    <div class="two">${field({k:'cevenue',l:'Venue',t:'text'},e0?.venue||'')}${field({k:'cereg',l:'Register by (last date)',t:'date'},e0?.regBy||'')}</div>
-   <div class="two">${field({k:'cefor',l:'Which schools',t:'select',o:[['all','All schools'],...CATS.map(([c,n])=>[c,n+' only'])]},e0?.cats?.length===1?e0.cats[0]:'all')}${field({k:'cecls',l:'Eligible classes',t:'text'},e0?.cls||'')}</div>
-   <div class="two">${field({k:'cemaxs',l:'Max students per school',t:'number'},e0?.maxS||'')}${field({k:'cemaxt',l:'Max teachers per school',t:'number'},e0?.maxT||'')}</div>
+   ${field({k:'cemg',l:'Schools',t:'select',o:[['all','Government and private'],['Govt','Government only'],['Private','Private only']]},e0?.mg||'all')}
+   <fieldset class="clsb"><legend>Categories of schools (tick one or more; none ticked = all)</legend><div style="grid-template-columns:1fr 1fr">${CATS.map(([c,n])=>`<label><input type="checkbox" data-cecat="${c}" ${(e0?.cats||[]).includes(c)?'checked':''}>${n}</label>`).join('')}</div></fieldset>
+   <div class="two">${field({k:'cec1',l:'Eligible classes from',t:'select',o:[['','Any'],...STUC.map(c=>[c,clsN(c)])]},e0?.c1||'')}${field({k:'cec2',l:'to',t:'select',o:[['','Any'],...STUC.map(c=>[c,clsN(c)])]},e0?.c2||'')}</div>
+   <div class="two">${field({k:'ceinc',l:'Event incharge (name)',t:'text'},e0?.inc||'')}${field({k:'ceincd',l:'Designation of incharge',t:'text'},e0?.incd||'')}</div>
+   <div class="two">${field({k:'cemaxs',l:'Max students per school',t:'number'},e0?.maxS||'')}${field({k:'cemaxt',l:'Max escort teachers per school',t:'number'},e0?.maxT||'')}</div>
    ${field({k:'cedesc',l:'Information for schools (rules, topic, timing, what to bring)',t:'textarea'},e0?.desc||'')}
    <p class="err" id="ceerr"></p>
    <div class="acts">${e0?'<button type="button" class="dan" id="cedel">Delete</button>':''}<button type="button" id="cex">Cancel</button><button class="pri">${e0?'Save':'Send to schools'}</button></div></form>`;
-  $('f_cecls').placeholder='e.g. 6th to 8th';$('f_cedesc').style.height='120px';
+  $('f_cedesc').style.height='120px';
   $('cex').onclick=e0?()=>ctEvent(eid):openCult;
   if($('cedel'))$('cedel').onclick=()=>confirmD('Delete event',`“${esc(e0.title)}”, its participants and results will be removed for everyone.`,'Delete',async()=>{const ps=S.cpart.filter(x=>x.ev===eid);await remove('cev',eid);for(const p of ps)await remove('cpart',p.id);toast('Deleted');openCult()},()=>ctEdit(eid));
-  $('cef').onsubmit=ev=>{ev.preventDefault();const v=k=>($('f_'+k)?.value||'').trim();const c=v('cefor');
-    save('cev',{...(e0||{}),id:e0?.id||uid(),title:v('cetitle'),cat:v('cecat'),date:v('cedate'),venue:v('cevenue'),regBy:v('cereg'),cats:c==='all'?[]:[c],cls:v('cecls'),maxS:num(v('cemaxs'))||'',maxT:num(v('cemaxt'))||'',desc:v('cedesc'),status:e0?.status||'open',at:e0?.at||new Date().toISOString()});
+  $('cef').onsubmit=ev=>{ev.preventDefault();const v=k=>($('f_'+k)?.value||'').trim();const cats=[...$('dbody').querySelectorAll('[data-cecat]:checked')].map(x=>x.dataset.cecat);
+    let c1=v('cec1'),c2=v('cec2');if(c1&&c2&&STUC.indexOf(c1)>STUC.indexOf(c2))[c1,c2]=[c2,c1];const eN={c1,c2};
+    save('cev',{...(e0||{}),id:e0?.id||uid(),title:v('cetitle'),cat:v('cecat'),date:v('cedate'),venue:v('cevenue'),regBy:v('cereg'),mg:v('cemg'),cats:cats.length===CATS.length?[]:cats,c1,c2,cls:ctClsTxt(eN),inc:v('ceinc'),incd:v('ceincd'),maxS:num(v('cemaxs'))||'',maxT:num(v('cemaxt'))||'',desc:v('cedesc'),status:e0?.status||'open',at:e0?.at||new Date().toISOString()});
     toast(e0?'Saved':'Event sent to schools');e0?ctEvent(eid):openCult()};
   openD();
 }
-function ctJoin(eid){
+async function ctJoin(eid){
   const e=S.cev.find(x=>x.id===eid);const sid=mySid();if(!e||!sid)return;
   if(e.status!=='open'){toast('Participation is closed');return ctEvent(eid)}
-  const p0=partOf(eid,sid);let st=(p0?.students||[]).map(x=>({...x})),te=(p0?.teachers||[]).map(x=>({...x}));
-  if(!st.length)st.push({name:'',cls:'',item:''});
-  const staff=S.staff.filter(x=>x.school===sid).map(x=>x.name).sort();
-  const inp='height:42px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--panel);min-width:0';
-  $('dt').textContent='Participate · '+e.title;
-  $('dbody').innerHTML=`<datalist id="ctstaff">${staff.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
-   <p class="help" style="margin-top:0">${esc(sname(sid))}${e.maxS?` · up to ${e.maxS} students`:''}${e.maxT?` · up to ${e.maxT} teachers`:''}${e.cls?` · classes ${esc(e.cls)}`:''}</p>
-   <div class="sec" style="margin-top:0">Students</div><div id="ctst"></div><button type="button" id="ctsa" style="margin-bottom:12px">+ Add student</button>
-   <div class="sec">Teachers in charge</div><div id="ctte"></div><button type="button" id="ctta" style="margin-bottom:12px">+ Add teacher</button>
+  $('dt').textContent='Participate · '+e.title;$('dbody').innerHTML='<div class="empty">Loading your students…</div>';openD();
+  let L;try{L=(STU[sid]||await stuLoad(sid))||[]}catch(x){$('dbody').innerHTML=`<div class="empty">${esc(stuErr(x))}</div><div class="acts"><button id="ctx">Back</button></div>`;$('ctx').onclick=()=>ctEvent(eid);return}
+  const p0=partOf(eid,sid);const sel={},old=[],tsel={};
+  (p0?.students||[]).forEach(x=>{if(x.id&&L.some(y=>y.id===x.id))sel[x.id]=x.item||'';else old.push({...x,on:true})});
+  (p0?.teachers||[]).forEach(x=>{if(x.id)tsel[x.id]=1});
+  const staff=addlStaff(sid);
+  const okL=L.filter(x=>ctClsOk(e,x.cls)||x.id in sel).sort((a,b)=>STUC.indexOf(a.cls)-STUC.indexOf(b.cls)||String(a.sec||'').localeCompare(String(b.sec||''))||(num(a.roll)-num(b.roll))||a.name.localeCompare(b.name));
+  const cs=STUC.filter(c=>okL.some(x=>x.cls===c));let fc='all',q='';
+  const inp='height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--panel);min-width:0';
+  $('dbody').innerHTML=`<p class="help" style="margin-top:0">${esc(sname(sid))}${ctClsTxt(e)?' · '+esc(ctClsTxt(e)):''}${e.maxS?` · up to ${e.maxS} students`:''}${e.maxT?` · up to ${e.maxT} escort teachers`:''}</p>
+   <div class="sec" style="margin-top:0">Students <span id="ctn" style="color:#d6336c"></span></div>
+   ${okL.length?`<div style="display:flex;gap:6px;margin-bottom:8px"><select id="ctfc" style="${inp};flex:0 0 38%"><option value="all">All classes</option>${cs.map(c=>`<option value="${c}">${clsN(c)}</option>`).join('')}</select><input id="ctq" type="search" placeholder="Search name or roll no." style="${inp};flex:1"></div><div id="ctst" style="max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--bg)"></div>`
+     :`<div class="empty" style="padding:14px">${L.length?'No enrolled student is in the eligible classes.':'No students are enrolled for your school yet. Add them under Students first, then come back here.'}</div>`}
+   ${old.length?`<p class="help" style="margin:10px 0 4px">Added earlier by name (not from the student list):</p>${old.map((x,i)=>`<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-old="${i}" checked>${esc(x.name)}${x.cls?' ('+esc(clsN(x.cls))+')':''}</label>`).join('')}`:''}
+   <div class="sec">Escort teachers <span id="ctnt" style="color:#d6336c"></span></div>
+   <div style="border:1px solid var(--line);border-radius:12px;background:var(--bg)">${staff.map(x=>`<label style="display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line)"><input type="checkbox" data-esc="${esc(x.id)}" ${tsel[x.id]?'checked':''} style="width:20px;height:20px"><span><b style="font-weight:600">${esc(x.name)}</b><br><small style="color:var(--mute)">${esc(x.desig||'')}</small></span></label>`).join('')||'<div class="empty" style="padding:14px">No staff found for your school.</div>'}</div>
    ${field({k:'ctrem',l:'Remarks (optional)',t:'textarea'},p0?.rem||'')}
    <p class="err" id="cjerr"></p>
    <div class="acts">${p0?'<button type="button" class="dan" id="ctwd">Withdraw</button>':''}<button type="button" id="ctx">Cancel</button><button class="pri" id="cts">${p0?'Save':'Send participation'}</button></div>`;
-  const draw=()=>{
-    $('ctst').innerHTML=st.map((x,i)=>`<div style="border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px;background:var(--bg)"><div style="display:flex;gap:6px"><input data-sn="${i}" value="${esc(x.name)}" placeholder="Student name" style="${inp};flex:1"><button type="button" data-sx="${i}" aria-label="Remove student" style="width:42px;border-radius:10px;color:#c8371e">×</button></div>
-      <div style="display:flex;gap:6px;margin-top:6px"><select data-sc="${i}" style="${inp};flex:0 0 42%"><option value="">Class</option>${EC_CLS.map(c=>`<option value="${c}" ${x.cls===c?'selected':''}>${ecCls(c)}</option>`).join('')}</select><input data-si="${i}" value="${esc(x.item||'')}" placeholder="Item / role (optional)" style="${inp};flex:1"></div></div>`).join('')||'<p class="help">No students added.</p>';
-    $('ctte').innerHTML=te.map((x,i)=>`<div style="display:flex;gap:6px;margin-bottom:8px"><input data-tn="${i}" list="ctstaff" value="${esc(x.name)}" placeholder="Teacher name" style="${inp};flex:1.3"><input data-tr="${i}" value="${esc(x.role||'')}" placeholder="Role" style="${inp};flex:1"><button type="button" data-tx="${i}" aria-label="Remove teacher" style="width:42px;border-radius:10px;color:#c8371e">×</button></div>`).join('')||'<p class="help">No teachers added.</p>';
-    const on=(a,f)=>$('dbody').querySelectorAll(`[${a}]`).forEach(x=>f(x,+x.getAttribute(a)));
-    on('data-sn',(x,i)=>x.oninput=()=>st[i].name=x.value);on('data-sc',(x,i)=>x.onchange=()=>st[i].cls=x.value);on('data-si',(x,i)=>x.oninput=()=>st[i].item=x.value);
-    on('data-sx',(x,i)=>x.onclick=()=>{st.splice(i,1);draw()});
-    on('data-tn',(x,i)=>x.oninput=()=>te[i].name=x.value);on('data-tr',(x,i)=>x.oninput=()=>te[i].role=x.value);on('data-tx',(x,i)=>x.onclick=()=>{te.splice(i,1);draw()})};
-  draw();
-  $('ctsa').onclick=()=>{st.push({name:'',cls:'',item:''});draw();$('ctst').querySelector(`[data-sn="${st.length-1}"]`)?.focus()};
-  $('ctta').onclick=()=>{te.push({name:'',role:'Teacher in charge'});draw();$('ctte').querySelector(`[data-tn="${te.length-1}"]`)?.focus()};
+  const cnt=()=>{const n=Object.keys(sel).length+old.filter(x=>x.on).length,t=Object.keys(tsel).length;$('ctn').textContent=`· ${n} selected`;$('ctnt').textContent=`· ${t} selected`};
+  const draw=()=>{if(!$('ctst'))return;const qq=q.trim().toLowerCase();const H=okL.filter(x=>(fc==='all'||x.cls===fc)&&(!qq||x.name.toLowerCase().includes(qq)||String(x.roll||'')===qq));
+    $('ctst').innerHTML=H.map(x=>{const on=x.id in sel;return `<div style="padding:8px 12px;border-bottom:1px solid var(--line)"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-stu="${esc(x.id)}" ${on?'checked':''} style="width:20px;height:20px;flex:none"><span style="flex:1"><b style="font-weight:600">${esc(x.name)}</b><br><small style="color:var(--mute)">${esc([clsN(x.cls)+(x.sec?' '+x.sec:''),x.roll&&'Roll '+x.roll,GEN[x.gen]].filter(Boolean).join(' · '))}</small></span></label>${on?`<input data-item="${esc(x.id)}" value="${esc(sel[x.id])}" placeholder="Item / role (optional)" style="${inp};width:100%;margin-top:6px">`:''}</div>`}).join('')||'<div class="empty" style="padding:14px">No student matches.</div>';
+    $('ctst').querySelectorAll('[data-stu]').forEach(c=>c.onchange=()=>{const id=c.dataset.stu;if(c.checked)sel[id]='';else delete sel[id];cnt();draw()});
+    $('ctst').querySelectorAll('[data-item]').forEach(c=>c.oninput=()=>sel[c.dataset.item]=c.value)};
+  draw();cnt();
+  if($('ctfc'))$('ctfc').onchange=()=>{fc=$('ctfc').value;draw()};
+  if($('ctq'))$('ctq').oninput=()=>{q=$('ctq').value;draw()};
+  $('dbody').querySelectorAll('[data-old]').forEach(c=>c.onchange=()=>{old[+c.dataset.old].on=c.checked;cnt()});
+  $('dbody').querySelectorAll('[data-esc]').forEach(c=>c.onchange=()=>{if(c.checked)tsel[c.dataset.esc]=1;else delete tsel[c.dataset.esc];cnt()});
   $('ctx').onclick=()=>ctEvent(eid);
   if($('ctwd'))$('ctwd').onclick=()=>confirmD('Withdraw','Your school will be removed from this event.','Withdraw',()=>{remove('cpart',p0.id);toast('Withdrawn');ctEvent(eid)},()=>ctJoin(eid));
-  $('cts').onclick=()=>{const S2=st.map(x=>({name:x.name.trim(),cls:x.cls,item:(x.item||'').trim()})).filter(x=>x.name),T2=te.map(x=>({name:x.name.trim(),role:(x.role||'').trim()})).filter(x=>x.name);
-    if(!S2.length){$('cjerr').textContent='Add at least one student.';return}
-    if(S2.some(x=>!x.cls)){$('cjerr').textContent='Choose the class for every student.';return}
-    if(e.maxS&&S2.length>e.maxS){$('cjerr').textContent=`Only ${e.maxS} students allowed per school.`;return}
-    if(e.maxT&&T2.length>e.maxT){$('cjerr').textContent=`Only ${e.maxT} teachers allowed per school.`;return}
-    save('cpart',{...(p0||{}),id:eid+'_'+sid,ev:eid,school:sid,students:S2,teachers:T2,rem:$('f_ctrem').value.trim(),at:new Date().toISOString()});toast('Participation sent');ctEvent(eid)};
+  $('cts').onclick=()=>{
+    const S2=okL.filter(x=>x.id in sel).map(x=>({id:x.id,name:x.name,cls:x.cls,sec:x.sec||'',gen:x.gen||'',item:String(sel[x.id]||'').trim()})).concat(old.filter(x=>x.on).map(({on,...x})=>x));
+    const T2=staff.filter(x=>tsel[x.id]).map(x=>({id:x.id,name:x.name,desig:x.desig||'',role:'Escort'}));
+    if(!S2.length){$('cjerr').textContent='Tick at least one student.';return}
+    if(e.maxS&&S2.length>e.maxS){$('cjerr').textContent=`Only ${e.maxS} students allowed per school. You have ticked ${S2.length}.`;return}
+    if(!T2.length){$('cjerr').textContent='Tick at least one teacher as escort.';return}
+    if(e.maxT&&T2.length>e.maxT){$('cjerr').textContent=`Only ${e.maxT} escort teachers allowed per school.`;return}
+    save('cpart',{...(p0||{}),id:eid+'_'+sid,ev:eid,school:sid,students:S2,teachers:T2,n:S2.length,rem:$('f_ctrem').value.trim(),at:new Date().toISOString()});toast('Participation sent');ctEvent(eid)};
+}
+/* attendance on the day (office) */
+function ctAtt(eid){
+  const e=S.cev.find(x=>x.id===eid);if(!e||!isAdmin())return;const ps=ctParts(eid).sort((a,b)=>sname(a.school).localeCompare(sname(b.school)));
+  const att=JSON.parse(JSON.stringify(e.att||{}));ps.forEach(p=>{if(!att[p.school])att[p.school]={s:{},t:{}};att[p.school].s=att[p.school].s||{};att[p.school].t=att[p.school].t||{}});
+  const cb=(sid,kind,k,lbl,sub)=>`<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" data-a="${esc(sid)}|${kind}|${esc(k)}" ${att[sid][kind][k]?'checked':''} style="width:20px;height:20px;flex:none"><span>${esc(lbl)}${sub?`<br><small style="color:var(--mute)">${esc(sub)}</small>`:''}</span></label>`;
+  $('dt').textContent='Attendance · '+e.title;
+  $('dbody').innerHTML=ps.length?`<p class="help" style="margin-top:0">Tick everyone who came. Certificates and duty slips are made only for those ticked.</p>
+   ${ps.map(p=>`<div style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px;background:var(--panel)"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(sname(p.school))}</b><button type="button" data-all="${esc(p.school)}" style="font-size:13px;padding:4px 10px">All present</button></div>
+     <small style="color:var(--mute)">Students</small>${(p.students||[]).map((x,i)=>cb(p.school,'s',ctK(x,i),x.name,[x.cls&&clsN(x.cls)+(x.sec?' '+x.sec:''),x.item].filter(Boolean).join(' · '))).join('')}
+     ${(p.teachers||[]).length?`<small style="color:var(--mute)">Escort teachers</small>${p.teachers.map((x,i)=>cb(p.school,'t',ctK(x,i),x.name,x.desig||x.role)).join('')}`:''}</div>`).join('')}
+   <div class="acts"><button id="cax">Cancel</button><button class="pri" id="cas">Save attendance</button></div>`
+   :`<div class="empty">No school has registered yet.</div><div class="acts"><button id="cax">Back</button></div>`;
+  $('dbody').querySelectorAll('[data-a]').forEach(c=>c.onchange=()=>{const [sid,kind,k]=c.dataset.a.split('|');if(c.checked)att[sid][kind][k]=1;else delete att[sid][kind][k]});
+  $('dbody').querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{const sid=b.dataset.all;$('dbody').querySelectorAll(`[data-a^="${CSS.escape(sid)}|"]`).forEach(c=>{if(!c.checked){c.checked=true;c.onchange()}})});
+  $('cax').onclick=()=>ctEvent(eid);
+  if($('cas'))$('cas').onclick=async()=>{await save('cev',{...e,att});toast('Attendance saved');ctEvent(eid)};
   openD();
 }
+const ctHead=(e,h2)=>`<div class="hd"><h1>OFFICE OF THE ZONAL EDUCATION OFFICER, TREHGAM</h1><h2>${h2}</h2><p>${esc(e.title)}${e.cat?' ('+esc(e.cat)+')':''} · ${esc(ctWhen(e))}</p></div>`;
+const ctPage=(title,body,extra)=>`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${trCss}${extra||''}</style></head><body><div class="bar"><button onclick="print()">Print / Save as PDF</button></div>${body}</body></html>`;
+function ctList(e,er){
+  const ps=ctParts(e.id).sort((a,b)=>sname(a.school).localeCompare(sname(b.school)));if(!ps.length){er.textContent='No school has registered yet.';return}
+  const notReg=S.schools.filter(x=>ctFor(e,x)&&!partOf(e.id,x.id)).sort((a,b)=>a.name.localeCompare(b.name));
+  let nS=0,nT=0;
+  const rows=ps.map((p,i)=>{const s=school(p.school),a=ctA(e,p.school),m=e.att&&e.att[p.school],mk=(o,k)=>m?(o[k]?' ✓':' ✗'):'';nS+=(p.students||[]).length;nT+=(p.teachers||[]).length;
+    return `<tr><td class="n">${i+1}</td><td><b>${esc(s.name)}</b>${s.udise?'<br><small>UDISE '+esc(s.udise)+'</small>':''}<br><small>${esc(mgName(s)+' · '+catName(s.cat))}</small></td><td>${(p.students||[]).map((x,j)=>`${j+1}. ${esc(x.name)}${x.cls?' ('+esc(clsN(x.cls))+(x.sec?' '+esc(x.sec):'')+')':''}${x.item?' – '+esc(x.item):''}${mk(a.s,ctK(x,j))}`).join('<br>')}</td><td class="n">${(p.students||[]).length}</td><td>${(p.teachers||[]).map((x,j)=>`${esc(x.name)}${x.desig?'<br><small>'+esc(x.desig)+'</small>':''}${mk(a.t,ctK(x,j))}`).join('<br>')}</td></tr>`}).join('');
+  trOpen(ctPage('Participants - '+e.title,`${ctHead(e,'SCHOOL-WISE LIST OF PARTICIPANTS')}
+   <table><thead><tr><th>S. No.</th><th>School</th><th>Students (class)</th><th>No.</th><th>Escort teacher(s)</th></tr></thead><tbody>${rows}</tbody></table>
+   <p class="tot">Schools: ${ps.length} · Students: ${nS} · Escort teachers: ${nT}${e.att?' · ✓ present, ✗ absent':''}</p>
+   ${notReg.length?`<p style="margin-top:14px"><b>Eligible schools not registered (${notReg.length}):</b> ${notReg.map(x=>esc(x.name)).join(', ')}</p>`:''}${ctSigs(e)}`),er);
+}
+const ctCertCss=`@page{size:A4 landscape;margin:8mm}body{margin:8px}
+   .cert{border:5px double #8a5a00;padding:6px;margin:0 auto 14px;max-width:270mm;page-break-after:always;break-after:page;font-family:Georgia,'Times New Roman',serif}.cert:last-child{page-break-after:auto;break-after:auto}
+   .cert .in{border:1.5px solid #8a5a00;padding:22px 34px 18px;text-align:center;min-height:168mm;box-sizing:border-box;display:flex;flex-direction:column}
+   .cert .o{font:700 17px/1.3 system-ui,Arial,sans-serif;letter-spacing:.6px}.cert .t{font-size:34px;color:#8a5a00;margin:14px 0 6px;font-style:italic}
+   .cert .meta{display:flex;justify-content:space-between;font:12px system-ui,Arial,sans-serif;color:#444;margin:4px 0 14px}
+   .cert .b{font-size:17px;line-height:1.8;margin:0;text-align:center}.cert .nm{font-size:21px;border-bottom:1px dotted #444;padding:0 6px}
+   .cert .ft{margin-top:auto;position:relative}.cert .sigs{margin-top:46px;font-family:system-ui,Arial,sans-serif}.cert .qr{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:80px;text-align:center}.cert .qr svg{width:80px;height:80px;display:block}.cert .qr small{font:9px system-ui,Arial,sans-serif;color:#555}
+   @media screen and (max-width:700px){.cert .in{padding:14px 12px;min-height:0}.cert .t{font-size:24px}.cert .b{font-size:14px}.cert .nm{font-size:16px}.cert .sigs{gap:10px}.cert .sigs>div{min-width:0}.cert .qr{position:static;transform:none;margin:14px auto 0}}
+   .cert .tb{width:100%;border-collapse:collapse;margin:12px 0 4px;font:13px/1.4 system-ui,Arial,sans-serif;text-align:left}.cert .tb th,.cert .tb td{border:1px solid #b9a27a;padding:4px 7px;vertical-align:top}.cert .tb th{background:#f6efe1}.cert .tb td.n{text-align:center;width:28px}.cert .mer{color:#8a5a00;font-weight:700}`;
+const ctPresSch=e=>ctParts(e.id).sort((a,b)=>sname(a.school).localeCompare(sname(b.school))).filter(p=>{const a=ctA(e,p.school);return Object.keys(a.s).length||Object.keys(a.t).length});
+function ctSchCert(e,er,onlySid){
+  const P=ctPresSch(e);if(!P.length){if(er)er.textContent='No school has anyone marked present yet. Mark attendance first.';return}
+  const dt=new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'}),cut=(v,n)=>{v=String(v||'');return v.length>n?v.slice(0,n-1)+'…':v};
+  const one=(p,i)=>{const s=school(p.school),a=ctA(e,p.school),r=(e.res||{})[p.school]||{},sp=r.pos&&r.pos!=='p'?posOf(r.pos)[1]:'',no='ZEO/CUL/'+String(e.date||'').replace(/-/g,'')+'/S-'+(i+1);
+    const St=(p.students||[]).map((x,j)=>({x,k:ctK(x,j)})).filter(o=>a.s[o.k]),Te=(p.teachers||[]).map((x,j)=>({x,k:ctK(x,j)})).filter(o=>a.t[o.k]);
+    const q=trQR(['ZEO Trehgam school certificate '+no,cut(s.name,44)+(s.udise?' '+s.udise:''),cut(e.title,50)+' · '+fdate(e.date),St.length+' students, '+Te.length+' escort teachers'+(sp?' · '+sp:''),'Verify: '+ctUrl(e,p.school,'S','x')].join('\n'));
+    const rows=Math.max(St.length,Te.length);
+    return `<div class="cert"><div class="in"><div class="o">OFFICE OF THE ZONAL EDUCATION OFFICER, TREHGAM</div><div class="t" style="font-size:30px;margin-top:10px">Certificate of Participation</div>
+     <div class="meta"><span>No. ${esc(no)}</span><span>Dated: ${esc(dt)}</span></div>
+     <p class="b" style="font-size:16px">This is to certify that <b class="nm" style="font-size:19px">${esc(s.name)}</b>${s.udise?' (UDISE '+esc(s.udise)+')':''} participated in <b>“${esc(e.title)}”</b>${e.cat?' ('+esc(e.cat)+')':''} organised by the Office of the Zonal Education Officer, Trehgam on <b>${esc(fdate(e.date))}</b>${e.venue?' at <b>'+esc(e.venue)+'</b>':''}${sp?' and secured <b>'+esc(sp)+'</b>':''}, with the following students and escort teachers:</p>
+     <table class="tb"><thead><tr><th>#</th><th>Student</th><th>Class</th><th>Item / merit</th><th>Escort teacher(s)</th></tr></thead><tbody>${Array.from({length:rows},(_,j)=>{const o=St[j],t=Te[j],w=o?ctWin(e,p.school,o.x):'';return `<tr><td class="n">${o?j+1:''}</td><td>${o?esc(o.x.name):''}</td><td>${o&&o.x.cls?esc(clsN(o.x.cls)+(o.x.sec?' '+o.x.sec:'')):''}</td><td>${o?[o.x.item&&esc(o.x.item),w&&'<span class="mer">🏅 '+esc(w)+'</span>'].filter(Boolean).join(' · '):''}</td><td>${t?esc(t.x.name)+(t.x.desig?', '+esc(t.x.desig):''):''}</td></tr>`}).join('')}</tbody></table>
+     <div class="ft">${ctSigs(e)}<div class="qr">${q}<small>Scan to verify</small></div></div></div></div>`};
+  const H=P.map((p,i)=>onlySid&&p.school!==onlySid?'':one(p,i)).join('');
+  if(!H){if(er)er.textContent='Nobody from your school is marked present for this event yet.';return}
+  trOpen(ctPage('School certificates - '+e.title,H,ctCertCss),er);
+}
+function ctCerts(e,er){
+  const P=ctPresent(e,'s');if(!P.length){er.textContent='No student is marked present yet. Mark attendance first.';return}
+  const dt=new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'}),cut=(v,n)=>{v=String(v||'');return v.length>n?v.slice(0,n-1)+'…':v};
+  const one=(r,i)=>{const w=ctWin(e,r.s.id,r.x),no=ctNo(e,'s',i);
+    const q=trQR(['ZEO Trehgam certificate '+no,cut(r.x.name,40)+(r.x.cls?', '+clsN(r.x.cls):''),cut(r.s.name,40),cut(e.title,50)+' · '+fdate(e.date),w||'Participated','Verify: '+ctUrl(e,r.s.id,'s',r.k)].join('\n'));
+    return `<div class="cert"><div class="in"><div class="o">OFFICE OF THE ZONAL EDUCATION OFFICER, TREHGAM</div><div class="t">${w?'Certificate of Merit':'Certificate of Participation'}</div>
+     <div class="meta"><span>No. ${esc(no)}</span><span>Dated: ${esc(dt)}</span></div>
+     <p class="b">This is to certify that <b class="nm">${esc(r.x.name)}</b>${r.x.cls?', a student of <b>'+esc(clsN(r.x.cls))+(r.x.sec?' '+esc(r.x.sec):'')+'</b>':''} of <b>${esc(r.s.name)}</b> participated in <b>“${esc(e.title)}”</b>${e.cat?' ('+esc(e.cat)+(r.x.item?' – '+esc(r.x.item):'')+')':r.x.item?' ('+esc(r.x.item)+')':''} organised by the Office of the Zonal Education Officer, Trehgam on <b>${esc(fdate(e.date))}</b>${e.venue?' at <b>'+esc(e.venue)+'</b>':''}${w?' and secured <b>'+esc(w)+'</b>':''}.</p>
+     <p class="b" style="margin-top:6px">We appreciate the effort and wish the student every success in future.</p>
+     <div class="ft">${ctSigs(e)}<div class="qr">${q}<small>Scan to verify</small></div></div></div></div>`};
+  trOpen(ctPage('Certificates - '+e.title,P.map(one).join(''),ctCertCss),er);
+}
+function ctSlips(e,er){
+  const P=ctPresent(e,'t');if(!P.length){er.textContent='No escort teacher is marked present yet. Mark attendance first.';return}
+  const dt=new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'}),cut=(v,n)=>{v=String(v||'');return v.length>n?v.slice(0,n-1)+'…':v};
+  const one=(r,i)=>{const no=ctNo(e,'t',i),q=trQR(['ZEO Trehgam duty slip '+no,cut(r.x.name,40)+(r.x.desig?', '+cut(r.x.desig,24):''),cut(r.s.name,40)+(r.s.udise?' '+r.s.udise:''),cut(e.title,50)+' · '+fdate(e.date),'Escort (on duty)','Verify: '+ctUrl(e,r.s.id,'t',r.k)].join('\n'));
+    return `<div class="slip"><h1>OFFICE OF THE ZONAL EDUCATION OFFICER, TREHGAM</h1><h2>DUTY SLIP</h2><div class="meta"><span>No. ${esc(no)}</span><span>Dated: ${esc(dt)}</span></div>
+     <div class="qb"><div class="qr">${q}<small>Scan to verify</small></div><p>Certified that <b>${esc(r.x.name)}</b>${r.x.desig?', <b>'+esc(r.x.desig)+'</b>':''}, <b>${esc(r.s.name)}</b>${r.s.udise?' (UDISE '+esc(r.s.udise)+')':''}, accompanied the students of the school as <b>escort teacher</b> for <b>“${esc(e.title)}”</b>${e.cat?' ('+esc(e.cat)+')':''} held on <b>${esc(fdate(e.date))}</b>${e.venue?' at <b>'+esc(e.venue)+'</b>':''}. The official was on official duty for the day.</p></div>${ctSigs(e)}</div>`};
+  trOpen(ctPage('Duty slips - '+e.title,P.map(one).join('')),er);
+}
+/* QR check for certificates and escort duty slips */
+let cvQ='';try{cvQ=new URLSearchParams(location.search).get('cv')||''}catch(x){}
+function ctCheck(){
+  const [eid,sid,kind,k]=cvQ.split('~');const e=S.cev.find(x=>x.id===eid),s=school(sid),p=e&&partOf(eid,sid);
+  if(kind==='S'){$('dt').textContent='Certificate check';const a=e&&s&&p?ctA(e,sid):null;const St=a?(p.students||[]).filter((x,j)=>a.s[ctK(x,j)]):[],Te=a?(p.teachers||[]).filter((x,j)=>a.t[ctK(x,j)]):[];const ok=St.length+Te.length>0,r=e&&(e.res||{})[sid]||{};
+    if(!e||!s||!p){$('dbody').innerHTML=`<div style="text-align:center;padding:18px 0"><div style="font-size:56px;line-height:1">✗</div><h3 style="color:#c8371e;margin:8px 0">Not found</h3><p class="help">This certificate is not in the records of the Zonal Education Office, Trehgam.</p></div>`;openD();return}
+    $('dbody').innerHTML=`<div style="text-align:center;padding:10px 0 4px"><div style="font-size:56px;line-height:1;color:${ok?'#2f8a4a':'#c8371e'}">${ok?'✓':'✗'}</div><h3 style="color:${ok?'#2f8a4a':'#c8371e'};margin:8px 0">${ok?'Valid school certificate':'Not valid — nobody marked present'}</h3><p class="help" style="margin:0">As per the records of the Zonal Education Office, Trehgam</p></div>
+     ${kvH([['School',s.name+(s.udise?' (UDISE '+s.udise+')':'')],['Event',e.title+(e.cat?' ('+e.cat+')':'')],['Date',fdate(e.date)],['Venue',e.venue],['School position',r.pos&&r.pos!=='p'?posOf(r.pos)[1]:''],['Students',St.map(x=>{const w=ctWin(e,sid,x);return x.name+(w?' ('+w+')':'')}).join(', ')],['Escort teachers',Te.map(x=>x.name).join(', ')],['Event incharge',[e.inc,e.incd].filter(Boolean).join(', ')]])}`;openD();return}
+  const L=p?(kind==='s'?p.students:p.teachers)||[]:[];const i=L.findIndex((x,j)=>ctK(x,j)===k),x=L[i];
+  const what=kind==='s'?'Certificate':'Duty slip';$('dt').textContent=what+' check';
+  if(!e||!s||!x){$('dbody').innerHTML=`<div style="text-align:center;padding:18px 0"><div style="font-size:56px;line-height:1">✗</div><h3 style="color:#c8371e;margin:8px 0">Not found</h3><p class="help">This ${what.toLowerCase()} is not in the records of the Zonal Education Office, Trehgam.</p></div>`;openD();return}
+  const ok=!!ctA(e,sid)[kind][k],w=kind==='s'?ctWin(e,sid,x):'';
+  $('dbody').innerHTML=`<div style="text-align:center;padding:10px 0 4px"><div style="font-size:56px;line-height:1;color:${ok?'#2f8a4a':'#c8371e'}">${ok?'✓':'✗'}</div>
+   <h3 style="color:${ok?'#2f8a4a':'#c8371e'};margin:8px 0">${ok?'Valid '+what.toLowerCase():'Not valid — not marked present'}</h3><p class="help" style="margin:0">As per the records of the Zonal Education Office, Trehgam</p></div>
+   ${kvH([['Name',x.name],[kind==='s'?'Class':'Designation',kind==='s'?(x.cls?clsN(x.cls)+(x.sec?' '+x.sec:''):''):x.desig],['School',s.name+(s.udise?' (UDISE '+s.udise+')':'')],['Event',e.title+(e.cat?' ('+e.cat+')':'')],['Took part as',kind==='s'?(x.item||'Participant'):'Escort teacher'],['Position',w],['Date',fdate(e.date)],['Venue',e.venue],['Event incharge',[e.inc,e.incd].filter(Boolean).join(', ')]])}`;
+  openD();
+}
+{let n=0;const w=setInterval(()=>{if(!cvQ){clearInterval(w);return}if((typeof ready==='undefined'||ready)&&S.cev.length||++n>40){clearInterval(w);ctCheck();try{history.replaceState(null,'',location.pathname)}catch(x){}}},500)}
 function ctResults(eid){
   const e=S.cev.find(x=>x.id===eid);if(!e||!isAdmin())return;const ps=ctParts(eid).sort((a,b)=>sname(a.school).localeCompare(sname(b.school)));
   $('dt').textContent='Results · '+e.title;
