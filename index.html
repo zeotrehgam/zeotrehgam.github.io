@@ -1465,15 +1465,15 @@ const trOpen=(h,er)=>{const u=URL.createObjectURL(new Blob([h],{type:'text/html'
 const trQR=txt=>{try{const q=qrcode(0,'L');qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];q.addData(txt,'Byte');q.make();return q.createSvgTag({cellSize:3,margin:2,scalable:true})}catch(e){return ''}};
 const slipUrl=(t,r)=>location.origin+location.pathname+'?slip='+encodeURIComponent(t.id+'~'+r.s.id+'~'+r.k);
 const slipNo=(t,i)=>'ZEO/TRG/'+String(t.date||'').replace(/-/g,'')+'/'+(i+1);
-function trSlips(t,R,er){
-  const P=R.filter(r=>r.att==='P'&&r.n);if(!P.length){er.textContent='No official is marked present yet. Mark attendance first.';return}
+function trSlips(t,R,er,only){
+  const P=R.filter(r=>r.att==='P'&&r.n);if(!P.length){if(er)er.textContent='No official is marked present yet. Mark attendance first.';return}
   const e=v=>esc(v==null?'':String(v)),dt=new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit',year:'numeric'});
   const cut=(v,n)=>{v=String(v||'');return v.length>n?v.slice(0,n-1)+'…':v};
   const qtx=(r,i)=>['ZEO Trehgam duty slip '+slipNo(t,i),cut(r.n.name,40)+(r.n.desig?', '+cut(r.n.desig,24):''),cut(r.s.name,40)+(r.s.udise?' '+r.s.udise:''),cut(t.title,50),cut(r.role,30)+' · '+fdate(t.date),'Attended (on duty)','Verify: '+slipUrl(t,r)].join('\n');
   const slip=(r,i)=>`<div class="slip"><h1>OFFICE OF THE ZONAL EDUCATION OFFICER, TREHGAM</h1><h2>DUTY SLIP</h2>
    <div class="meta"><span>No. ${e(slipNo(t,i))}</span><span>Dated: ${e(dt)}</span></div>
    <div class="qb"><div class="qr">${trQR(qtx(r,i))}<small>Scan to verify</small></div><p>Certified that <b>${e(r.n.name)}</b>${r.n.desig?', <b>'+e(r.n.desig)+'</b>':''}, <b>${e(r.s.name)}</b>${r.s.udise?' (UDISE '+e(r.s.udise)+')':''}, attended the training on <b>“${e(t.title)}”</b> as <b>${e(r.role)}</b>, held on <b>${e(fdate(t.date))}</b>${t.time?' at '+e(t.time?t12(t.time):''):''}${t.venue?' at <b>'+e(t.venue)+'</b>':''}. The official was on official duty for the day.</p></div>${trSigs(t)}</div>`;
-  trOpen(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Duty slips - ${e(t.title)}</title><style>${trCss}</style></head><body><div class="bar"><button onclick="print()">Print / Save as PDF</button></div>${P.map(slip).join('')}</body></html>`,er);
+  trOpen(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Duty slips - ${e(t.title)}</title><style>${trCss}</style></head><body><div class="bar"><button onclick="print()">Print / Save as PDF</button></div>${P.map((r,i)=>only&&!only.includes(r.key)?'':slip(r,i)).join('')}</body></html>`,er);
 }
 function trDutyList(t,R,er){
   const P=R.filter(r=>r.att==='P'&&r.n);if(!P.length){er.textContent='No official is marked present yet. Mark attendance first.';return}
@@ -1742,6 +1742,26 @@ function tTimeFill(){
   if(!L.length){bx.innerHTML=top;return}
   bx.innerHTML=top+`<p class="help" style="margin-top:0">Monday to Saturday · ${L.length} period${L.length===1?'':'s'} a day</p><div class="list">${L.map(x=>`<div class="row"><div class="m"><b>${esc(ttCls(x))}</b><small>${esc(ttSub(x))}</small></div><small style="white-space:nowrap;font-weight:600">${esc(ttWhen(x))}</small></div>`).join('')}</div>`;
 }
+
+/* ---------- teacher portal: my trainings and duty slips ---------- */
+function myTrn(){ // rows of trainings where this teacher is the named official
+  const m=meT();if(!m)return [];const me=m.rec||{};const out=[];
+  const mine=new Set(me.addl||[]),nm=String(me.name||'').trim().toLowerCase();
+  S.trn.forEach(t=>{const s=school(m.sid);if(!s||!trFor(t,s))return;trgRows(t).forEach(r=>{if(r.s.id!==m.sid)return;const set=((s.trn||{})[t.id]||{})[r.k];
+    const byName=r.n&&(r.n.staff===m.id||(!r.n.staff&&r.n.name&&nm&&r.n.name.trim().toLowerCase()===nm));
+    const byDuty=!(set&&set.name)&&(r.k==='hoi'?['Principal','Headmaster'].includes(me.desig):r.k==='other'?(mine.has('Any other')&&String(me.addlx||'').toLowerCase().includes(String(t.other||'').toLowerCase().replace(/incharge|in-charge/g,'').trim()||'\u0000')):AROLE[r.k]&&mine.has(AROLE[r.k]));
+    if(byName||byDuty)out.push({t,r:{...r,n:r.n&&byName?r.n:{name:me.name,desig:typeof dsg==='function'?dsg(me):me.desig||'',mobile:me.phone||'',staff:m.id}}})})});
+  return out.sort((a,b)=>String(b.t.date).localeCompare(String(a.t.date)));
+}
+function tTrn(){
+  const L=myTrn();$('dt').textContent='My trainings & duty slips';
+  $('dbody').innerHTML=L.length?L.map(({t,r},i)=>{const up=!trOver(t);const st=r.att==='P'?['Attended','#2f8a4a']:r.att==='E'?['Exempted','#d27a14']:r.att==='A'?['Absent','#c8371e']:up?['Called','#1971c2']:['Attendance not marked yet','#55606e'];
+    return trCard(t,`<div style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap"><span style="font-size:12px;font-weight:700;color:#fff;background:${st[1]};border-radius:999px;padding:3px 10px">${st[0]}</span><small class="help" style="margin:0;flex:1">as ${esc(r.role)}${r.ex&&r.att!=='P'?' · '+esc(r.ex):''}</small>
+     ${r.att==='P'?`<button class="pri" data-tds="${i}" style="font-size:14px;padding:8px 12px;border-radius:10px">My duty slip</button>`:''}</div>`)}).join('')
+   :'<div class="empty">You have not been named for any training yet.</div>';
+  $('dbody').querySelectorAll('[data-tds]').forEach(b=>b.onclick=()=>{const {t,r}=L[+b.dataset.tds];trSlips(t,trgRows(t).map(x=>x.key===r.key?{...x,n:x.n||r.n}:x),null,[r.key])});
+  openD();
+}
 function tAssign(){const L=addlOf(meT().rec);$('dt').textContent='Additional assignments';$('dbody').innerHTML=L.length?`<div class="list">${L.map(a=>`<div class="row"><div class="av">${svg('clipboard').replace('<svg','<svg width="20" height="20"')}</div><div class="m"><b>${esc(a)}</b></div></div>`).join('')}</div><p class="help" style="margin-top:12px">Given by your school.</p>`:empty('No additional assignment','Your school has not given you any additional assignment.');openD()}
 function vTeach(){
   const m=meT();if(!m)return empty('Loading','Please wait a moment.');
@@ -1750,7 +1770,8 @@ function vTeach(){
   return (rq?`<button class="banner" data-tch="req" style="background:${rq.st==='wait'?'#d27a14':(rq.no||[]).length?'#c8371e':'#2f8a4a'}">${svg('pen').replace('<svg','<svg width="28" height="28"')}<div class="m"><b>${rq.st==='wait'?'Waiting for school approval':(rq.no||[]).length?(rq.ok||[]).length?'Some changes were not approved':'Changes not approved':'Changes approved'}</b><small>${rq.st==='wait'?'You asked to change your details':'Tap to see the reply from your school'}</small></div>›</button>`:'')+
   sumCard(x.name,[dsg(x),sname(m.sid)].filter(Boolean).join(' · '),[[GRV.length,'My grievances'],[n('Open')+n('In process'),'Pending'],[n('Resolved'),'Resolved']])+
   grp('My portal',C.green,[tile('data-tch="me"','user','My details',C.green),tile('data-tch="edit"','pen','Edit my details',C.green),tile('data-griev="1"','chat','Grievance','#c2255c'),
-   tile('data-tch="tt"','cal','My time table',C.blue,tc||''),tile('data-tch="as"','clipboard','Additional assignments',C.blue,addlOf(x).length||'')])+
+   tile('data-tch="tt"','cal','My time table',C.blue,tc||''),tile('data-tch="as"','clipboard','Additional assignments',C.blue,addlOf(x).length||''),
+   tile('data-tch="trn"','students','My trainings &amp; duty slips','#1971c2',(()=>{const L=myTrn();const p=L.filter(o=>o.r.att==='P').length,u=L.filter(o=>!trOver(o.t)).length;return u?u+' new':p||''})())])+
   grp('More',C.slate,[ecTile(),dlTile(),tile('data-tch="pw"','lock','Change PIN',C.slate),tile('data-out="1"','out','Sign out',C.ink)]);
 }
 function tMe(){
@@ -3645,7 +3666,7 @@ function act(d){
   if(d.protect){openProtect();return}
   if(d.tt&&mySid()){openTT(mySid());return}
   if(d.treq&&mySid()){openTreq(mySid());return}
-  if(d.tch&&isT()){if(meT()?.np){tPin();return}({me:tMe,req:tReq,edit:tEdit,pw:()=>tPin(),tt:tTime,as:tAssign}[d.tch]||(()=>{}))();return}
+  if(d.tch&&isT()){if(meT()?.np){tPin();return}({me:tMe,req:tReq,edit:tEdit,pw:()=>tPin(),tt:tTime,as:tAssign,trn:tTrn}[d.tch]||(()=>{}))();return}
   if(d.meetset){openMeetSet();return}
   if(d.suggadm){openSuggAdmin();return}
   if(d.est){ui.estView=d.est;ui.q='';render();return}
