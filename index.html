@@ -2096,7 +2096,7 @@ function openCult(){
     ${bd.length>3?`<div class="list">${bd.slice(3).map((o,i)=>`<div class="row"><div class="av" style="border-radius:50%;font-size:14px">${i+4}</div><div class="m"><b>${esc(sname(o.sid))}</b><small>${o.ev} event${o.ev===1?'':'s'}</small></div><span class="amt">${o.pts} pts</span></div>`).join('')}</div>`:''}
     <p class="help" style="margin-top:8px">Points: 1st 10 · 2nd 7 · 3rd 5 · Consolation 3 · Participation 1</p>`:'';
   $('dt').textContent='Cultural Activities';
-  $('dbody').innerHTML=`${hero}${isAdmin()?'<button class="cxbtn" id="ctnew" style="width:100%;margin-bottom:4px">+ New event</button>':''}
+  $('dbody').innerHTML=`${hero}${isAdmin()?'<button class="cxbtn" id="ctnew" style="width:100%;height:52px;margin-bottom:4px;font-size:16px">＋ Create event</button>':''}
    <div class="cxs">${sid?'Events for your school':'Current events'}</div>${cur.length?cur.map(evCard).join(''):'<div class="empty">No current events.</div>'}
    ${done.length?`<div class="cxs">Results</div>${done.map(evCard).join('')}`:''}${pod}`;
   if($('ctnew'))$('ctnew').onclick=()=>ctEdit();
