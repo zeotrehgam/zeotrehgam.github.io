@@ -651,7 +651,7 @@ const pvWait=()=>{if(!(window.FB&&FB.ok)||FB.privReady)return false;toast(FB.pri
 const seeStaff=x=>isAdmin()||(!!mySid()&&x.school===mySid());
 const canEdit=sid=>isAdmin()||(!!sid&&sid===mySid());
 const adminCfg=()=>S.config.find(x=>x.id==='admin');
-function setSess(v){ttOff();trOff();if(!v&&window.FB&&FB.ok&&FB.user){try{FB.signOut()}catch(e){}}sess=v;STU={};stuText='';stuF={cls:'all',q:''};ui={...ui,tab:'home',q:'',staffF:'all'};closeD();$('login').dataset.mode='';render();scrollTo(0,0)}
+function setSess(v){try{XF=null}catch(e){}ttOff();trOff();if(!v&&window.FB&&FB.ok&&FB.user){try{FB.signOut()}catch(e){}}sess=v;STU={};stuText='';stuF={cls:'all',q:''};ui={...ui,tab:'home',q:'',staffF:'all'};closeD();$('login').dataset.mode='';render();scrollTo(0,0)}
 function vis(c){const id=mySid();if(!id)return S[c];if(c==='schools')return S.schools.filter(s=>s.id===id);if(c==='accounts')return[];return S[c].filter(x=>x.school===id)}
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const genPin=()=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return String(100000+a[0]%900000)};
@@ -1825,9 +1825,85 @@ function vTeach(){
   return (rq?`<button class="banner" data-tch="req" style="background:${rq.st==='wait'?'#d27a14':(rq.no||[]).length?'#c8371e':'#2f8a4a'}">${svg('pen').replace('<svg','<svg width="28" height="28"')}<div class="m"><b>${rq.st==='wait'?'Waiting for school approval':(rq.no||[]).length?(rq.ok||[]).length?'Some changes were not approved':'Changes not approved':'Changes approved'}</b><small>${rq.st==='wait'?'You asked to change your details':'Tap to see the reply from your school'}</small></div>›</button>`:'')+
   sumCard(x.name,[dsg(x),sname(m.sid)].filter(Boolean).join(' · '),[[GRV.length,'My grievances'],[n('Open')+n('In process'),'Pending'],[n('Resolved'),'Resolved']])+
   grp('My portal',C.green,[tile('data-tch="me"','user','My details',C.green),tile('data-tch="edit"','pen','Edit my details',C.green),tile('data-griev="1"','chat','Grievance','#c2255c'),
-   tile('data-tch="tt"','cal','My time table',C.blue,tc||''),tile('data-tch="as"','clipboard','Additional assignments',C.blue,addlOf(x).length||''),
+   tile('data-tch="tt"','cal','My time table',C.blue,tc||''),tile('data-tch="xf"','swap','Transfer request','#0c8599'),tile('data-tch="as"','clipboard','Additional assignments',C.blue,addlOf(x).length||''),
    tile('data-tch="trn"','students','Trainings, events &amp; duty slips','#1971c2',(()=>{const L=myTrn(),C=myCt();const p=L.filter(o=>o.r.att==='P').length+C.filter(o=>o.on).length,u=L.filter(o=>!trOver(o.t)).length;return u?u+' new':p||''})())])+
   grp('More',C.slate,[ecTile(),dlTile(),tile('data-tch="pw"','lock','Change PIN',C.slate),tile('data-out="1"','out','Sign out',C.ink)]);
+}
+/* ---------- teacher transfer requests (xfer/<teacher login>, needs the xfer rule) ---------- */
+const XST={wait:['Pending with Zonal Office','#d27a14'],ok:['Approved','#2f8a4a'],no:['Not approved','#c8371e']};
+let XF=null;
+const xfRuleMsg='Transfer requests are not switched on yet. The Zonal Office needs to add the new Firebase rule.';
+async function xfLoad(){const sn=await FB.fs.collection('xfer').get();XF=sn.docs.map(d=>({mail:d.id,...d.data()}));return XF}
+const xfSchools=sid=>S.schools.filter(x=>x.name&&!x.pending&&x.id!==sid).sort((a,b)=>a.name.localeCompare(b.name));
+let xfBusy=false;
+function xfTile(){if(!XF&&!xfBusy&&isAdmin()&&window.FB&&FB.fs){xfBusy=true;xfLoad().then(()=>{xfBusy=false;render()},()=>{xfBusy=false;XF=XF||[]})}const n=XF?XF.filter(x=>x.st==='wait').length:'';return `<button data-xfer="1" style="--c:#0c8599;position:relative"><i>${svg('swap')}</i>Transfer requests${n?`<sup>${n}</sup>`:''}</button>`}
+async function tXfer(edit){
+  const m=meT();if(!m)return;const me=m.rec||{};$('dt').textContent='Transfer request';
+  $('dbody').innerHTML='<div class="empty">Loading…</div>';openD();
+  let cur=null;try{const sn=await FB.fs.doc('xfer/'+m.mail).get();cur=sn.exists?sn.data():null}catch(e){$('dbody').innerHTML=`<div class="empty">${e&&e.code==='permission-denied'?xfRuleMsg:'Could not load. Check the internet and try again.'}</div><div class="acts"><button onclick="closeD()">Close</button></div>`;return}
+  const opts=xfSchools(m.sid).map(x=>[x.id,x.name+(x.cat?' ('+x.cat+')':'')]);
+  if(cur&&!edit){const st=XST[cur.st]||XST.wait;
+    $('dbody').innerHTML=`<div style="border-radius:16px;padding:14px;background:color-mix(in srgb,${st[1]} 10%,var(--panel));border:1px solid var(--line)"><span style="font-size:12px;font-weight:700;color:#fff;background:${st[1]};border-radius:999px;padding:3px 10px">${st[0]}</span>
+      <p style="margin:10px 0 4px"><b>From:</b> ${esc(sname(cur.sid))}</p><p style="margin:0"><b>Wants to go to:</b></p><ol style="margin:4px 0 0;padding-left:22px">${(cur.to||[]).map(t=>`<li>${esc(sname(t))}</li>`).join('')}</ol>
+      ${cur.why?`<p style="margin:8px 0 0"><b>Reason:</b> ${esc(cur.why)}</p>`:''}${cur.note?`<p style="margin:8px 0 0;color:${st[1]}"><b>Zonal Office:</b> ${esc(cur.note)}</p>`:''}
+      <p class="help" style="margin:8px 0 0">Sent on ${esc(new Date(cur.at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}))}</p></div>
+     <p class="err" id="xfe"></p><div class="acts"><button class="dan" id="xfw">Withdraw</button><button id="xfc">Close</button><button class="pri" id="xfed">Change request</button></div>`;
+    $('xfc').onclick=closeD;$('xfed').onclick=()=>tXfer(true);
+    $('xfw').onclick=()=>confirmD('Withdraw transfer request','Your request will be removed from the Zonal Office list.','Withdraw',async()=>{try{await FB.fs.doc('xfer/'+m.mail).delete();toast('Request withdrawn');tXfer()}catch(e){toast('Could not withdraw. Try again.');tXfer()}},()=>tXfer());return}
+  const to=cur?.to||[];
+  $('dbody').innerHTML=`<p class="help" style="margin-top:0">Choose the school of this zone where you want to work. You can give a second and third choice too.</p>
+   <form id="xff"><label class="f"><span>Present school</span><input value="${esc(sname(m.sid))}" disabled></label>
+   ${[0,1,2].map(i=>field({k:'xt'+i,l:(['First choice *','Second choice (optional)','Third choice (optional)'])[i],t:'select',o:[['','Choose school…'],...opts]},to[i]||'')).join('')}
+   ${field({k:'xwhy',l:'Reason (optional)',t:'textarea'},cur?.why||'')}
+   <p class="err" id="xfe"></p><div class="acts"><button type="button" id="xfx">Cancel</button><button class="pri">Send request</button></div></form>`;
+  $('f_xwhy').placeholder='e.g. near my residence, health reasons';
+  $('xfx').onclick=()=>cur?tXfer():closeD();
+  $('xff').onsubmit=async e=>{e.preventDefault();const T=[0,1,2].map(i=>$('f_xt'+i).value).filter(Boolean);
+    if(!T.length){$('xfe').textContent='Choose the school you want to go to.';return}if(new Set(T).size!==T.length){$('xfe').textContent='The same school is chosen twice.';return}
+    const d={sid:m.sid,id:m.id,name:me.name||'',desig:dsg(me)||me.desig||'',subject:me.subject||'',to:T,why:$('f_xwhy').value.trim().slice(0,500),at:new Date().toISOString(),st:'wait'};
+    const b=$('xff').querySelector('.pri');b.disabled=true;b.textContent='Sending…';
+    try{await FB.fs.doc('xfer/'+m.mail).set(d);toast('Transfer request sent to the Zonal Office');tXfer()}catch(x){b.disabled=false;b.textContent='Send request';$('xfe').textContent=x&&x.code==='permission-denied'?xfRuleMsg:'Could not send. Check the internet and try again.'}};
+}
+/* admin: mutual (matched) and other (unmatched) requests */
+function xfPairs(L){const W=L.filter(x=>x.st==='wait'),P=[];for(let i=0;i<W.length;i++)for(let j=i+1;j<W.length;j++){const a=W[i],b=W[j];if(a.sid!==b.sid&&(a.to||[]).includes(b.sid)&&(b.to||[]).includes(a.sid))P.push([a,b])}return P}
+async function openXfer(tab){
+  if(!isAdmin())return;const fresh=!tab;tab=tab||'match';$('dt').textContent='Transfer requests';
+  if(!XF||fresh){$('dbody').innerHTML='<div class="empty">Loading…</div>';openD();try{await xfLoad();render()}catch(e){$('dbody').innerHTML=`<div class="empty">${e&&e.code==='permission-denied'?xfRuleMsg:'Could not load. Check the internet and try again.'}</div>`;return}}
+  const P=xfPairs(XF),inP=new Set(P.flatMap(p=>p.map(x=>x.mail)));
+  const U=XF.filter(x=>x.st==='wait'&&!inP.has(x.mail)).sort((a,b)=>String(a.at).localeCompare(String(b.at))),D=XF.filter(x=>x.st!=='wait').sort((a,b)=>String(b.dec||b.at).localeCompare(String(a.dec||a.at)));
+  const pref=(x,sid)=>{const i=(x.to||[]).indexOf(sid);return i<0?'':` <small style="color:var(--mute)">(choice ${i+1})</small>`};
+  const who=x=>`<b>${esc(x.name)}</b><small style="display:block;color:var(--mute)">${esc([x.desig,x.subject].filter(Boolean).join(' · '))}</small>`;
+  const pairH=([a,b],i)=>{const same=a.desig===b.desig&&String(a.subject||'').toLowerCase()===String(b.subject||'').toLowerCase();
+    return `<div style="border:1px solid var(--line);border-radius:16px;background:var(--panel);margin-bottom:10px;overflow:hidden">
+     <div style="padding:6px 12px;font-size:12.5px;font-weight:700;color:#fff;background:${same?'#2f8a4a':'#d27a14'}">${same?'✓ Mutual match · same post &amp; subject':'⚠ Mutual match · post or subject differs'}</div>
+     <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;padding:10px 12px">
+      <div>${who(a)}<small style="display:block;margin-top:4px">${esc(sname(a.sid))} → <b>${esc(sname(b.sid))}</b>${pref(a,b.sid)}</small></div><div style="font-size:22px">⇄</div>
+      <div>${who(b)}<small style="display:block;margin-top:4px">${esc(sname(b.sid))} → <b>${esc(sname(a.sid))}</b>${pref(b,a.sid)}</small></div></div>
+     <div class="acts" style="margin:0;padding:0 12px 10px"><button data-xpn="${i}">Not approve</button><button class="pri" data-xpa="${i}">Approve both</button></div></div>`};
+  const oneH=x=>`<div style="border:1px solid var(--line);border-radius:16px;background:var(--panel);margin-bottom:10px;padding:10px 12px">
+     <div style="display:flex;justify-content:space-between;gap:8px">${`<div>${who(x)}</div>`}<small class="help" style="margin:0;white-space:nowrap">${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}</small></div>
+     <p style="margin:6px 0 0;font-size:14px"><b>From:</b> ${esc(sname(x.sid))}</p><p style="margin:2px 0 0;font-size:14px"><b>To:</b> ${(x.to||[]).map((t,i)=>`${i+1}. ${esc(sname(t))}`).join(' &nbsp; ')}</p>
+     ${x.why?`<p class="help" style="margin:4px 0 0">Reason: ${esc(x.why)}</p>`:''}
+     ${x.st==='wait'?`<div class="acts" style="margin-top:8px"><button data-xn="${esc(x.mail)}">Not approve</button><button class="pri" data-xa="${esc(x.mail)}">Approve</button></div>`
+      :`<p style="margin:6px 0 0;font-weight:600;color:${XST[x.st][1]}">${XST[x.st][0]}${x.note?' · '+esc(x.note):''}</p>${x.st==='ok'&&S.staff.some(y=>y.id===x.id)?`<div class="acts" style="margin-top:8px"><button data-xt="${esc(x.id)}">Transfer staff record</button></div>`:''}`}</div>`;
+  $('dbody').innerHTML=`<div class="chips"><button class="chip" data-xtab="match" aria-pressed="${tab==='match'}">Matched<i>${P.length}</i></button><button class="chip" data-xtab="un" aria-pressed="${tab==='un'}">Unmatched<i>${U.length}</i></button><button class="chip" data-xtab="done" aria-pressed="${tab==='done'}">Decided<i>${D.length}</i></button></div>
+   <p class="help" style="margin:4px 0 10px">${tab==='match'?'Mutual transfers: each teacher wants to go to the other\'s school.':tab==='un'?'Requests with no mutual partner yet, with from and to schools.':'Requests already approved or not approved.'}</p>
+   ${tab==='match'?(P.map(pairH).join('')||'<div class="empty">No mutual match yet.</div>'):tab==='un'?(U.map(oneH).join('')||'<div class="empty">No other pending requests.</div>'):(D.map(oneH).join('')||'<div class="empty">Nothing decided yet.</div>')}
+   <p class="err" id="xfe"></p><div class="acts"><button id="xfr">Refresh</button><button class="pri" id="xfdl">Download (Excel)</button></div>`;
+  const dec=async(L,st,note)=>{try{for(const x of L){const {mail,...d}=x;await FB.fs.doc('xfer/'+mail).set({...d,st,note:note||'',dec:new Date().toISOString()})}await xfLoad();toast(st==='ok'?'Approved':'Marked not approved');render();openXfer(tab)}catch(e){$('xfe').textContent='Could not save. Try again.'}};
+  const ask=(L,st,def)=>{$('dt').textContent=st==='ok'?'Approve transfer':'Not approve';$('dbody').innerHTML=`<p style="margin-top:0">${L.map(x=>esc(x.name)+' ('+esc(sname(x.sid))+')').join(' and ')}</p>${field({k:'xnote',l:'Note for the teacher (optional)',t:'textarea'},def||'')}<div class="acts"><button id="xqn">Back</button><button class="pri" id="xqy">${st==='ok'?'Approve':'Not approve'}</button></div>`;$('xqn').onclick=()=>openXfer(tab);$('xqy').onclick=()=>dec(L,st,$('f_xnote').value.trim())};
+  $('dbody').querySelectorAll('[data-xtab]').forEach(b=>b.onclick=()=>openXfer(b.dataset.xtab));
+  $('dbody').querySelectorAll('[data-xpa]').forEach(b=>b.onclick=()=>{const [a,c]=P[+b.dataset.xpa];ask([a,c],'ok','Mutual transfer approved: '+a.name+' and '+c.name+'.')});
+  $('dbody').querySelectorAll('[data-xpn]').forEach(b=>b.onclick=()=>ask(P[+b.dataset.xpn],'no'));
+  $('dbody').querySelectorAll('[data-xa]').forEach(b=>b.onclick=()=>ask([XF.find(x=>x.mail===b.dataset.xa)],'ok'));
+  $('dbody').querySelectorAll('[data-xn]').forEach(b=>b.onclick=()=>ask([XF.find(x=>x.mail===b.dataset.xn)],'no'));
+  $('dbody').querySelectorAll('[data-xt]').forEach(b=>b.onclick=()=>openTransfer(b.dataset.xt));
+  $('xfr').onclick=async()=>{XF=null;await openXfer(tab)};
+  $('xfdl').onclick=async()=>{if(!dls){$('xfe').textContent='Download is not available here.';return}const rows=[];
+    P.forEach(([a,b],i)=>{rows.push(['Matched '+(i+1),a.name,a.desig,a.subject,sname(a.sid),sname(b.sid),(a.to||[]).indexOf(b.sid)+1,a.why,'Pending']);rows.push(['Matched '+(i+1),b.name,b.desig,b.subject,sname(b.sid),sname(a.sid),(b.to||[]).indexOf(a.sid)+1,b.why,'Pending'])});
+    [...U,...D].forEach(x=>rows.push([x.st==='wait'?'Unmatched':'Decided',x.name,x.desig,x.subject,sname(x.sid),(x.to||[]).map(sname).join(' / '),'',x.why,XST[x.st][0]+(x.note?' — '+x.note:'')]));
+    try{await dls.save({filename:'Zone Trehgam - transfer requests - '+today()+'.csv',data:toCsv(['Type','Teacher','Designation','Subject','From school','To school(s)','Choice no.','Reason','Status'],rows)});toast('Downloaded')}catch(x){$('xfe').textContent=x&&x.code==='declined'?'Download cancelled.':'Could not download.'}};
+  openD();
 }
 function tMe(){
   const m=meT();if(!m)return;const x=m.rec,ret=retOn(x.dob).slice(0,4);$('dt').textContent='My details';
@@ -3526,7 +3602,7 @@ function vHome(){
     tile('data-go="schools"','schools','Govt Schools',C.red,S.schools.filter(s=>!isPvt(s)).length),
     tile('data-pvt="1"','schools','Private Schools','#7048e8',S.schools.filter(isPvt).length),
     tile('data-go="establishment"','establishment','Establish&shy;ment',C.blue,S.staff.length),
-    tile('data-search="1"','search','Search school / official','#0b7285'),grievTile(),pendTile(),infoTile(),ecTile(),inspTile(),ctTile(),meetTile(),jkTile(),onlineTile(),dlTile(),suggTile()])+
+    tile('data-search="1"','search','Search school / official','#0b7285'),grievTile(),pendTile(),infoTile(),xfTile(),ecTile(),inspTile(),ctTile(),meetTile(),jkTile(),onlineTile(),dlTile(),suggTile()])+
   grp('Schools',C.red,[
     ...CATS.map(([c,n],i)=>tile(`data-cat="${c}"`,['one','two','three','four'][i],n,C.red,S.schools.filter(s=>s.cat===c&&!isPvt(s)).length)),
     tile('data-cat="all"','schools','All Govt schools',C.red),
@@ -4309,6 +4385,7 @@ document.addEventListener('click',e=>{
   if(d.sugg){openSuggest();return}
   if(d.search){openSearch();return}
   if(d.info){openInfo();return}
+  if(d.xfer){openXfer();return}
   if(d.econ){openEcon();return}
   if(d.insp){openInsp();return}
   if(d.cult){openCult();return}
@@ -4336,7 +4413,7 @@ function act(d){
   if(d.protect){openProtect();return}
   if(d.tt&&mySid()){openTT(mySid());return}
   if(d.treq&&mySid()){openTreq(mySid());return}
-  if(d.tch&&isT()){if(meT()?.np){tPin();return}({me:tMe,req:tReq,edit:tEdit,pw:()=>tPin(),tt:tTime,as:tAssign,trn:tTrn}[d.tch]||(()=>{}))();return}
+  if(d.tch&&isT()){if(meT()?.np){tPin();return}({me:tMe,req:tReq,edit:tEdit,pw:()=>tPin(),tt:tTime,as:tAssign,trn:tTrn,xf:()=>tXfer()}[d.tch]||(()=>{}))();return}
   if(d.meetset){openMeetSet();return}
   if(d.suggadm){openSuggAdmin();return}
   if(d.est){ui.estView=d.est;ui.q='';render();return}
