@@ -3902,9 +3902,16 @@ const staffRow=s=>`<button class="row" data-pers="${esc(s.id)}">${staffIn(s)}${s
 const bldDecl=sc=>()=>`I, <b>${esc(sc.head||'the Head of Institution')}</b>, Head of Institution, <b>${esc(sc.name||'')}</b>, certify that the building information submitted by me is correct and up-to-date. If any discrepancy is found in this information, I shall be personally responsible.`;
 function bldForm(sc,id,back){formD('Building details',BLD,sc.bld||{},o=>{
     for(const [k,l] of NFS){if(o[k]==='Yes'){if(k==='nfo'&&!String(o.nfox||'').trim())return 'Write the name of the other non-functional structure.';if(!(num(o[k+'n'])>=1))return k==='nfo'?'Write the number of other non-functional structures.':`Write the number of non-functional ${l.toLowerCase()}s.`;o[k+'n']=String(Math.round(num(o[k+'n'])))}else{o[k+'n']='';if(k==='nfo')o.nfox=''}}
+    for(const [k,l] of USS){if(o[k]==='Yes'){if(k==='uso'&&!String(o.usox||'').trim())return 'Write the name of the other unsafe structure.';if(!String(o[k+'r']||'').trim())return `Write remarks for the unsafe ${l.toLowerCase()}.`}else{o[k+'r']='';if(k==='uso')o.usox=''}}
     if(!isAdmin())o.decl=declRec(sc.head||'Head of Institution');patchSchool(id,{bld:o});toast('Saved');back()},null,back);
   $('frm').addEventListener('input',()=>{$('ferr').textContent=''});
-  {const fs=[...$('frm').querySelectorAll('section.fs')].pop();
+  {const fs=[...$('frm').querySelectorAll('section.fs')].slice(-2)[0];
+   {const ss=[...$('frm').querySelectorAll('section.fs')];const us=ss[ss.length-1],nf=ss[ss.length-2];
+    const ub=us&&us.querySelector('h4+div');if(ub)ub.insertAdjacentHTML('afterbegin','<p class="help" style="margin:0 0 6px">Select <b>Yes</b> for a structure that is unsafe, then write the remarks (what is wrong, where).</p>');
+    for(const [k,l] of USS){const sel=$('f_'+k),rm=$('f_'+k+'r');if(!sel||!rm)continue;sel.closest('.f').querySelector('span').textContent=l;rm.closest('.f').querySelector('span').textContent='Remarks';rm.placeholder='e.g. cracks in wall, roof leaking';
+      const nm=k==='uso'&&$('f_usox');if(nm){nm.closest('.f').querySelector('span').textContent='Name of the structure';nm.placeholder='e.g. water tank'}
+      const box=k==='uso'?rm.closest('.f'):rm.closest('.f');
+      const sync=()=>{const on=sel.value==='Yes';if(nm){nm.closest('.f').style.visibility=on?'':'hidden';nm.required=on;if(!on)nm.value='';rm.closest('.f').hidden=!on}else rm.closest('.f').style.visibility=on?'':'hidden';rm.required=on;if(!on)rm.value=''};sel.addEventListener('change',sync);sync()}}
    const nfp=fs&&fs.querySelector('h4+div');if(nfp)nfp.insertAdjacentHTML('afterbegin','<p class="help" style="margin:0 0 6px">Select <b>Yes</b> for a structure that is not usable, then write how many.</p>');
    for(const [k,l] of NFS){const sel=$('f_'+k),cnt=$('f_'+k+'n');if(!sel||!cnt)continue;sel.closest('.f').querySelector('span').textContent=l;cnt.closest('.f').querySelector('span').textContent='Count / No.';cnt.min='1';cnt.inputMode='numeric';
      const ox=k==='nfo'&&$('f_nfox');if(ox){ox.closest('.f').querySelector('span').textContent='Name of the structure(s)';ox.placeholder='e.g. boundary wall gate, water tank, store room'}
@@ -3930,8 +3937,16 @@ const BLD=[
  {k:'nfk',l:'Non-functional kitchen shed',t:'select',o:YN,half:1},{k:'nfkn',l:'Non-functional kitchen sheds (no.)',t:'number',half:1},
  {k:'nfc',l:'Non-functional classroom',t:'select',o:YN,half:1},{k:'nfcn',l:'Non-functional classrooms (no.)',t:'number',half:1},
  {k:'nfo',l:'Non-functional — any other',t:'select',o:YN,half:1},{k:'nfon',l:'Non-functional — any other (no.)',t:'number',half:1},
- {k:'nfox',l:'Name of the other structure(s)',t:'text'}];
+ {k:'nfox',l:'Name of the other structure(s)',t:'text'},
+ {h:'Unsafe structures',i:'building',c:'#b8860b'},
+ {k:'usc',l:'Unsafe class room',t:'select',o:YN,half:1},{k:'uscr',l:'Unsafe class room — remarks',t:'text',half:1},
+ {k:'usw',l:'Unsafe washroom',t:'select',o:YN,half:1},{k:'uswr',l:'Unsafe washroom — remarks',t:'text',half:1},
+ {k:'usf',l:'Unsafe fencing',t:'select',o:YN,half:1},{k:'usfr',l:'Unsafe fencing — remarks',t:'text',half:1},
+ {k:'usp',l:'Unsafe pit',t:'select',o:YN,half:1},{k:'uspr',l:'Unsafe pit — remarks',t:'text',half:1},
+ {k:'uso',l:'Unsafe — any other',t:'select',o:YN,half:1},{k:'usox',l:'Name of the other unsafe structure',t:'text',half:1},
+ {k:'usor',l:'Unsafe — any other — remarks',t:'text'}];
 const NFS=[['nfw','Washroom'],['nfb','Building'],['nfk','Kitchen shed'],['nfc','Class room'],['nfo','Any other']];
+const USS=[['usc','Class room'],['usw','Washroom'],['usf','Fencing'],['usp','Pit'],['uso','Any other']];
 const RES=()=>[
  {k:'year',l:'Session / year',t:'number',req:1,d:new Date().getFullYear(),half:1},
  {k:'cls',l:'Class',t:'select',o:['5th','8th','9th','10th','11th','12th','Other'].map(c=>[c,c]),req:1,half:1},
@@ -4258,7 +4273,8 @@ const FAC=[
  ...YESNO('power','electricity'),...YESNO('water','drinking water'),...YESNO('ramp','ramp'),...YESNO('kitchen','MDM kitchen shed'),...YESNO('library','library'),...YESNO('lab','science lab'),...YESNO('stem','STEM lab'),...YESNO('astro','Astrophysics lab'),...YESNO('ict','ICT / smart class'),...YESNO('ground','playground'),
  ['tg0','No toilet for girls',b=>b.tg!==undefined&&b.tg!==''&&num(b.tg)===0],['tb0','No toilet for boys',b=>b.tb!==undefined&&b.tb!==''&&num(b.tb)===0],
  ['comp0','No computers',b=>b.computers!==undefined&&b.computers!==''&&num(b.computers)===0],
- ...YESNO('solar','solar panel'),['nfw_y','With non-functional washroom',b=>b.nfw==='Yes'],['nfb_y','With non-functional building',b=>b.nfb==='Yes'],['nfk_y','With non-functional kitchen shed',b=>b.nfk==='Yes'],['nfc_y','With non-functional classroom',b=>b.nfc==='Yes'],['nfo_y','With other non-functional structure',b=>b.nfo==='Yes'],['nf_any','With any non-functional structure',b=>NFS.some(([k])=>b[k]==='Yes')],['ip_y','With interactive panels',b=>num(b.ipanel)>0],['ip0','No interactive panels',b=>b.ipanel!==undefined&&b.ipanel!==''&&num(b.ipanel)===0],
+ ...YESNO('solar','solar panel'),['nfw_y','With non-functional washroom',b=>b.nfw==='Yes'],['nfb_y','With non-functional building',b=>b.nfb==='Yes'],['nfk_y','With non-functional kitchen shed',b=>b.nfk==='Yes'],['nfc_y','With non-functional classroom',b=>b.nfc==='Yes'],['nfo_y','With other non-functional structure',b=>b.nfo==='Yes'],['nf_any','With any non-functional structure',b=>NFS.some(([k])=>b[k]==='Yes')],
+ ['usc_y','With unsafe class room',b=>b.usc==='Yes'],['usw_y','With unsafe washroom',b=>b.usw==='Yes'],['usf_y','With unsafe fencing',b=>b.usf==='Yes'],['usp_y','With unsafe pit',b=>b.usp==='Yes'],['uso_y','With other unsafe structure',b=>b.uso==='Yes'],['us_any','With any unsafe structure',b=>USS.some(([k])=>b[k]==='Yes')],['ip_y','With interactive panels',b=>num(b.ipanel)>0],['ip0','No interactive panels',b=>b.ipanel!==undefined&&b.ipanel!==''&&num(b.ipanel)===0],
  ['dilap','With dilapidated buildings',b=>num(b.dilap)>0],['unsafe','With unsafe buildings',b=>num(b.unsafe)>0],
  ['c_unsafe','Condition: Unsafe',b=>b.cond==='Unsafe'],['c_major','Condition: Needs major repair',b=>b.cond==='Needs major repair'],['c_minor','Condition: Needs minor repair',b=>b.cond==='Needs minor repair'],['c_good','Condition: Good',b=>b.cond==='Good'],
  ['own','Own building',b=>b.own==='Own building'],['rent','Rented building',b=>b.own==='Rented'],['rentfree','Rent free building',b=>b.own==='Rent free'],
