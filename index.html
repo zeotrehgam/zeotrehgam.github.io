@@ -3095,7 +3095,8 @@ function infoEdit(rid){
   $('dbody').innerHTML=`<form id="ief">${field({k:'ititle',l:'What do you need? (title)',t:'text',req:1},r0?.title||'')}
    ${field({k:'inote',l:'Instructions for schools (optional)',t:'textarea'},r0?.note||'')}
    ${field({k:'img',l:'Send to which schools',t:'select',o:[['all','Both government and private schools'],['Govt','Government schools only'],['Private','Private schools only']],req:1},r0?.mg||'all')}
-   <div class="two">${field({k:'idue',l:'Last date (optional)',t:'date'},r0?.due||'')}${field({k:'icat',l:'Sub-section',t:'select',o:[['all','All sub-sections'],...CATS.map(([c,n])=>[c,n+' only'])]},r0?.cats?.length===1?r0.cats[0]:'all')}</div>
+   ${field({k:'idue',l:'Last date (optional)',t:'date'},r0?.due||'')}
+   <fieldset class="clsb"><legend>Send to which sub-sections (tick one or more)</legend><div style="grid-template-columns:1fr 1fr">${CATS.map(([c,n])=>`<label><input type="checkbox" data-icat="${c}" ${!(r0?.cats||[]).length||(r0.cats||[]).includes(c)?'checked':''}>${n}</label>`).join('')}</div></fieldset>
    ${field({k:'ilink',l:'Google Form / Sheet link (optional)',t:'url'},r0?.link||'')}
    <p class="help" style="margin-top:-6px">Paste a Google Form or Google Sheet link if you collect it there. Make sure the sheet is shared so schools can edit it.</p>
    <div class="sec">Questions for schools ${has?'<small class="help">(some schools already replied — changing questions may leave old answers unmatched)</small>':''}</div>
@@ -3175,8 +3176,8 @@ function infoEdit(rid){
     if(pick==='bld'){bldf=[...$('dbody').querySelectorAll('[data-bdet]:checked')].map(c=>c.dataset.bdet);if(!bldf.length){$('ierr').textContent='Tick the building details you need.';return}}
     if(pick!=='stu')stu=null;
     if(!link&&!fields.length&&!stu&&!stf&&!bldf){$('ierr').textContent='Add at least one question, a list to pick from, or a Google Form / Sheet link.';drawF();return}
-    const c=v('icat');
-    save('info',{...(r0||{}),id:r0?.id||uid(),title:v('ititle'),note:v('inote'),due:v('idue'),cats:c==='all'?[]:[c],mg:v('img')||'all',link,fields,stu,stf,bldf,pick,at:r0?.at||new Date().toISOString(),closed:r0?.closed||false});
+    const cs=[...$('dbody').querySelectorAll('[data-icat]:checked')].map(x=>x.dataset.icat);if(!cs.length){$('ierr').textContent='Tick at least one sub-section.';return}
+    save('info',{...(r0||{}),id:r0?.id||uid(),title:v('ititle'),note:v('inote'),due:v('idue'),cats:cs.length===CATS.length?[]:cs,mg:v('img')||'all',link,fields,stu,stf,bldf,pick,at:r0?.at||new Date().toISOString(),closed:r0?.closed||false});
     toast(r0?'Saved':'Sent — schools will see it under Information');r0?infoResults(rid):openInfoAdmin()};
   openD();
 }
@@ -3194,7 +3195,7 @@ function infoResults(rid,tab){
   const ansH=(x)=>stH(x)+sfH(x)+bdH(x)+(x.rows&&x.rows.length>1?`<div style="font-size:14px;margin:4px 0"><span class="help" style="margin:0">${x.rows.length} entries:</span>${x.rows.map((a,n)=>`<div style="margin:2px 0 0 4px">${n+1}. ${(r.fields||[]).map(f=>esc(a[f.id]??'')).filter(Boolean).join(' · ')}</div>`).join('')}</div>`:(r.fields||[]).filter(f=>!(x.stu&&stuDupF(f))).map(f=>`<div style="font-size:14px;margin:3px 0"><span class="help" style="margin:0">${esc(f.l)}${/[?:]$/.test(f.l)?'':':'}</span> <b>${esc(x.ans?.[f.id]??'—')}</b></div>`).join(''))+(x.rem?`<div style="font-size:14px;margin:3px 0"><span class="help" style="margin:0">Remarks:</span> ${esc(x.rem)}</div>`:'');
   const tot=(r.fields||[]).filter(f=>f.t==='number').map(f=>[f.l,sent.reduce((a,o)=>a+(o.x.rows&&o.x.rows.length>1?o.x.rows:[o.x.ans||{}]).reduce((b,y)=>b+num(y[f.id]),0),0)]);
   $('dbody').innerHTML=`${r.note?`<p class="help" style="margin-top:0;white-space:pre-wrap">${esc(r.note)}</p>`:''}
-   <p class="help">${esc([dueTxt(r),'For '+[r.cats?.length?catName(r.cats[0]):'all',mgTxt(r)].filter(Boolean).join(' ')+' schools',r.link?'Uses a Google link':''].filter(Boolean).join(' · '))}${r.closed?' · <b style="color:#c8371e">Closed</b>':''}</p>
+   <p class="help">${esc([dueTxt(r),'For '+[r.cats?.length?r.cats.map(catName).join(', '):'all',mgTxt(r)].filter(Boolean).join(' ')+' schools',r.link?'Uses a Google link':''].filter(Boolean).join(' · '))}${r.closed?' · <b style="color:#c8371e">Closed</b>':''}</p>
    ${r.link&&/^https:\/\//i.test(r.link)?`<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Open the Google Form / Sheet ›</a></p>`:''}
    ${pickOf(r)==='stf'?`<p class="help" style="margin:4px 0">🧑‍🏫 Teachers &amp; staff asked for: <b>${esc(stfCrit(r.stf))}</b> · ${sent.reduce((a,o)=>a+(o.x.stf||[]).length,0)} sent so far</p>`:''}
    ${pickOf(r)==='bld'?`<p class="help" style="margin:4px 0">🏫 Building details asked for: <b>${esc(BLDQ().filter(f=>(r.bldf||[]).includes(f.k)).map(f=>f.l).join(', '))}</b></p>`:''}
