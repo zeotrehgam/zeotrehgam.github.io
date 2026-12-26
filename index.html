@@ -1684,14 +1684,34 @@ function lvForm(sid,d,tid){
     try{await lvSave(sid,d,dy);toast('Saved')}catch(z){er.textContent='Could not save. Check the internet.';return}openLeave(sid,d)};
   openD();
 }
+/* admin: all schools' time tables */
+let TTC=null;
+async function openTTSchools(q){
+  if(!isAdmin())return;ttOff();$('dt').textContent='Time tables';
+  if(TTC===null){$('dbody').innerHTML='<div class="empty">Loading…</div>';openD();TTC={};try{const sn=await FB.fs.collection('tt').get();sn.docs.forEach(d=>{TTC[d.id]=Object.keys((d.data()||{}).e||{}).length})}catch(e){TTC={_x:1}}}
+  q=q||'';const L=S.schools.filter(x=>x.name&&!x.pending).sort((a,b)=>a.name.localeCompare(b.name));const qq=q.trim().toLowerCase();
+  const H=L.filter(x=>!qq||x.name.toLowerCase().includes(qq)||String(x.udise||'').includes(qq));
+  const made=L.filter(x=>TTC[x.id]>0).length,known=!TTC._x;
+  const row=x=>{const n=TTC[x.id]||0,t=S.staff.filter(y=>y.school===x.id).length;return `<button class="row" data-tts="${esc(x.id)}"><div class="av">${esc(x.cat||'')}</div><div class="m"><b>${esc(x.name)}</b><small>${esc([x.udise&&'UDISE '+x.udise,t+' staff'].filter(Boolean).join(' · '))}</small></div>${known?`<small style="white-space:nowrap;font-weight:600;color:${n?'#2f8a4a':'#c8371e'}">${n?n+' class'+(n===1?'':'es'):'Not made'}</small>`:''}›</button>`};
+  $('dbody').innerHTML=`${known?`<p class="help" style="margin-top:0">${made} of ${L.length} schools have made their time table.</p>`:''}
+   <input class="search" id="ttq" type="search" placeholder="Search school or UDISE" value="${esc(q)}">
+   ${CATS.map(([c,n])=>{const g=H.filter(x=>x.cat===c);return g.length?`<div class="sec">${esc(n)} <span style="color:var(--mute);font-weight:400">(${g.length})</span></div><div class="list">${g.map(row).join('')}</div>`:''}).join('')}
+   ${(()=>{const g=H.filter(x=>!CATS.some(([c])=>c===x.cat));return g.length?`<div class="sec">Sub-section not set</div><div class="list">${g.map(row).join('')}</div>`:''})()}
+   ${H.length?'':'<div class="empty">No school matches.</div>'}`;
+  $('ttq').oninput=e=>{const v=e.target.value,pos=e.target.selectionStart;openTTSchools(v);const i=$('ttq');i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}};
+  $('dbody').querySelectorAll('[data-tts]').forEach(b=>b.onclick=()=>openTT(b.dataset.tts));
+  openD();
+}
 function openTT(sid){
   if(!canEdit(sid))return;ttListen(sid);
   $('dt').textContent='Time table · '+sname(sid);
   const lvT=lvOf(sid,today()),lvN=TT.ready?lvNeed(lvT,ttList()):[],lvA=Object.keys(lvT.ab).length;
   $('dbody').innerHTML=`${lvA?`<button class="banner" id="ttlvb" style="background:${lvN.every(x=>lvT.ar[x.id])?'#2f8a4a':'#d27a14'};margin-bottom:12px">${svg('clipboard').replace('<svg','<svg width="26" height="26"')}<div class="m"><b>Today: ${lvA} teacher${lvA===1?'':'s'} on leave / duty</b><small>${lvN.filter(x=>lvT.ar[x.id]).length} of ${lvN.length} classes arranged — tap to see</small></div></button>`:''}
+   ${isAdmin()?'<div class="acts" style="margin:0 0 10px"><button id="ttall">← All schools</button></div>':''}
    <div class="acts" style="margin-bottom:12px"><button class="pri" id="ttadd">+ Add class</button><button id="ttprn">Print / PDF</button></div>
    <div class="acts" style="margin-bottom:12px"><button id="ttlv">Leave &amp; arrangement</button></div>
    <div class="chips">${[['teacher','Teacher-wise'],['class','Class-wise'],['full','Full time table']].map(([k,n])=>`<button class="chip" data-ttv="${k}">${n}</button>`).join('')}</div><p class="err" id="tterr"></p><div id="ttbox"></div>`;
+  if($('ttall'))$('ttall').onclick=()=>{TTC=null;openTTSchools()};
   $('ttadd').onclick=()=>ttForm(sid);$('ttprn').onclick=ttPrint;$('ttlv').onclick=()=>openLeave(sid,today());if($('ttlvb'))$('ttlvb').onclick=()=>openLeave(sid,today());
   $('dbody').querySelectorAll('[data-ttv]').forEach(b=>b.onclick=()=>{ttV=b.dataset.ttv;ttFill()});ttFill();openD();
 }
@@ -3733,6 +3753,7 @@ function vHome(){
     tile('data-add="staff"','userplus','Add staff',C.green),
     tile('data-bulk="staff"','bulk','Bulk add staff',C.green),
     tile('data-transfer="1"','swap','Transfer',C.plum),
+    tile('data-ttall="1"','cal','Time tables',C.blue),
     tile('data-sal="1"','book','Salary',C.teal,S.salmsg.length?S.salmsg.length+' msg':'')])+
   (guest?'':grp('Reports &amp; settings',C.slate,[
     tile('data-report="1"','results','Reports',C.green),
@@ -4590,6 +4611,7 @@ function act(d){
   if(d.backup){openBackup();return}
   if(d.protect){openProtect();return}
   if(d.tt&&mySid()){openTT(mySid());return}
+  if(d.ttall&&isAdmin()){TTC=null;openTTSchools();return}
   if(d.treq&&mySid()){openTreq(mySid());return}
   if(d.tch&&isT()){if(meT()?.np){tPin();return}({me:tMe,req:tReq,edit:tEdit,pw:()=>tPin(),tt:tTime,as:tAssign,trn:tTrn,xf:()=>tXfer()}[d.tch]||(()=>{}))();return}
   if(d.meetset){openMeetSet();return}
