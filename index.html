@@ -3594,11 +3594,9 @@ function vHome(){
   const nopin=S.schools.filter(s=>!hasPin(s)).length;
   const k=n=>n.toLocaleString('en-IN');
   const guest=!sess;
-  return zeoCard()+sumCard(guest?'Welcome':greet()+', Admin',longDate(),[[k(S.schools.length),'Schools'],[k(S.staff.length),'Staff'],[k(stu),'Students'],[k(todays.reduce((a,m)=>a+num(m.served),0)),'Meals today']],guest?logRow():'')+
+  return zeoCard()+sumCard(guest?'Welcome':greet()+', Admin',longDate(),[[k(S.schools.length),'Schools'],[k(S.staff.length),'Staff'],[k(stu),'Students'],[k(S.staff.filter(x=>TEACH.includes(x.desig)).length),'Teachers']],guest?logRow():'')+
   stuCard(S.schools)+
   grp('Main sections',C.red,[
-    tile('data-go="accounts"','accounts','Accounts',C.teal),
-    tile('data-go="mdm"','mdm','MDM Section',C.saff),
     tile('data-go="schools"','schools','Govt Schools',C.red,S.schools.filter(s=>!isPvt(s)).length),
     tile('data-pvt="1"','schools','Private Schools','#7048e8',S.schools.filter(isPvt).length),
     tile('data-go="establishment"','establishment','Establish&shy;ment',C.blue,S.staff.length),
@@ -3619,13 +3617,8 @@ function vHome(){
     tile('data-sfgo="non"','establishment','Other staff',C.blue,S.staff.filter(s=>!TEACH.includes(s.desig)).length),
     tile('data-add="staff"','userplus','Add staff',C.green),
     tile('data-bulk="staff"','bulk','Bulk add staff',C.green),
-    tile('data-transfer="1"','swap','Transfer',C.plum)])+
-  grp('MDM &amp; Accounts',C.saff,[
-    tile('data-add="mdm"','plus','MDM daily report',C.saff),
-    tile('data-go="mdm"','cal','MDM monthly',C.saff,todays.length?todays.length+' today':''),
-    tile('data-add="accounts"','plus','Account entry',C.teal),
-    tile('data-afgo="all"','accounts','Cash book',C.teal),
-    ...HEADS.slice(0,4).map(h=>h==='Salary'?tile('data-sal="1"','book','Salary',C.teal,S.salmsg.length?S.salmsg.length+' msg':''):tile(`data-afgo="${esc(h)}"`,'book',esc(h),C.teal))])+
+    tile('data-transfer="1"','swap','Transfer',C.plum),
+    tile('data-sal="1"','book','Salary',C.teal,S.salmsg.length?S.salmsg.length+' msg':'')])+
   (guest?'':grp('Reports &amp; settings',C.slate,[
     tile('data-report="1"','results','Reports',C.green),
     trTile(),
@@ -3635,7 +3628,7 @@ function vHome(){
     tile('data-ids="1"','key','School logins',C.plum),
     tile('data-pin="1"','lock','Change admin PIN',C.slate),
     tile('data-out="1"','out','Sign out',C.ink)]))+
-  `<p class="note">${guest?'':'Balance '+inr(t.bal)+' · '}${db?(window.FB&&FB.err?'Database problem: '+esc(FB.err)+'. Check the internet and tap refresh.':ready?'Records are saved online and shared with everyone who can open this app.':'Connecting to the database…'):'Records are saved on this device.'}</p>`;
+  `<p class="note">${db?(window.FB&&FB.err?'Database problem: '+esc(FB.err)+'. Check the internet and tap refresh.':ready?'Records are saved online and shared with everyone who can open this app.':'Connecting to the database…'):'Records are saved on this device.'}</p>`;
 }
 function hoiCard(s){
   return `<div class="zeo"><div class="pic">${s.hoiPhoto?`<img src="${blob(s.hoiPhoto)}" alt="${esc(s.head||'Head of Institution')}">`:svg('user')}</div>
@@ -3677,7 +3670,6 @@ function vMyHome(){
     tile('data-treq="1"','check','Teacher requests',C.green,nq||''),
     tile('data-transfer="1"','swap','Transfer staff',C.green),
     tile(`data-do="bld"`,'building','Building details',C.green),
-    tile('data-add="mdm"','mdm','Add MDM report',C.green,meal?'Today ✓':''),
     tile(`data-do="res"`,'results','Add result',C.green),
     tile(`data-do="ph"`,'photos','Add photos',C.green),
     tile(`data-do="prof"`,'pen','Edit profile',C.green)])+
@@ -3687,9 +3679,7 @@ function vMyHome(){
     T('staff','establishment','Teachers &amp; staff',C.red,staff.length||''),
     T('building','building','Building',C.red),
     T('results','results','Results',C.red,(s.res||[]).length||''),
-    T('photos','photos','Photos',C.red,(s.photos||[]).length||''),
-    T('mdm','cal','MDM reports',C.red),
-    tile('data-go="mdm"','cal','MDM monthly',C.red)])+
+    T('photos','photos','Photos',C.red,(s.photos||[]).length||'')])+
   grp('Apps &amp; account',C.slate,[salTile(),trTile(),addlTile(),pendTile(),grievTile(),infoTile(),ecTile(),inspTile(),ctTile(),tile('data-search="1"','search','Search','#0b7285'),meetTile(),jkTile(),dlTile(),onlineTile(),suggTile(),tile('data-out="1"','out','Sign out',C.ink)]);
 }
 
@@ -3796,13 +3786,15 @@ const staffRow=s=>`<button class="row" data-pers="${esc(s.id)}">${staffIn(s)}${s
 /* ---------- school detail with sub-sections ---------- */
 const bldDecl=sc=>()=>`I, <b>${esc(sc.head||'the Head of Institution')}</b>, Head of Institution, <b>${esc(sc.name||'')}</b>, certify that the building information submitted by me is correct and up-to-date. If any discrepancy is found in this information, I shall be personally responsible.`;
 function bldForm(sc,id,back){formD('Building details',BLD,sc.bld||{},o=>{
-    for(const [k,l] of NFS){if(o[k]==='Yes'){if(!(num(o[k+'n'])>=1))return `Write the number of non-functional ${l.toLowerCase()}s.`;o[k+'n']=String(Math.round(num(o[k+'n'])))}else o[k+'n']=''}
+    for(const [k,l] of NFS){if(o[k]==='Yes'){if(k==='nfo'&&!String(o.nfox||'').trim())return 'Write the name of the other non-functional structure.';if(!(num(o[k+'n'])>=1))return k==='nfo'?'Write the number of other non-functional structures.':`Write the number of non-functional ${l.toLowerCase()}s.`;o[k+'n']=String(Math.round(num(o[k+'n'])))}else{o[k+'n']='';if(k==='nfo')o.nfox=''}}
     if(!isAdmin())o.decl=declRec(sc.head||'Head of Institution');patchSchool(id,{bld:o});toast('Saved');back()},null,back);
+  $('frm').addEventListener('input',()=>{$('ferr').textContent=''});
   {const fs=[...$('frm').querySelectorAll('section.fs')].pop();
    const nfp=fs&&fs.querySelector('h4+div');if(nfp)nfp.insertAdjacentHTML('afterbegin','<p class="help" style="margin:0 0 6px">Select <b>Yes</b> for a structure that is not usable, then write how many.</p>');
    for(const [k,l] of NFS){const sel=$('f_'+k),cnt=$('f_'+k+'n');if(!sel||!cnt)continue;sel.closest('.f').querySelector('span').textContent=l;cnt.closest('.f').querySelector('span').textContent='Count / No.';cnt.min='1';cnt.inputMode='numeric';
-     const sync=()=>{const on=sel.value==='Yes';cnt.closest('.f').style.visibility=on?'':'hidden';cnt.required=on;if(!on)cnt.value=''};sel.addEventListener('change',sync);sync()}}if(!isAdmin()){declBox(bldDecl(sc));$('frm').querySelector('.acts .pri').textContent='Update'}}
-const SUBS=[['profile','Profile'],['students','Students'],['staff','Teachers & staff'],['building','Building'],['results','Results'],['photos','Photos'],['mdm','MDM']];
+     const ox=k==='nfo'&&$('f_nfox');if(ox){ox.closest('.f').querySelector('span').textContent='Name of the structure(s)';ox.placeholder='e.g. boundary wall gate, water tank, store room'}
+     const sync=()=>{const on=sel.value==='Yes';cnt.closest('.f').style.visibility=on?'':'hidden';cnt.required=on;if(!on)cnt.value='';if(ox){ox.closest('.f').hidden=!on;ox.required=on;if(!on)ox.value=''}};sel.addEventListener('change',sync);sync()}}if(!isAdmin()){declBox(bldDecl(sc));$('frm').querySelector('.acts .pri').textContent='Update'}}
+const SUBS=[['profile','Profile'],['students','Students'],['staff','Teachers & staff'],['building','Building'],['results','Results'],['photos','Photos']];
 const BLD=[
  {k:'own',l:'Building',t:'select',o:[['',''],['Own building','Own building'],['Rented','Rented'],['Rent free','Rent free'],['Other','Other']],half:1},
  {k:'cond',l:'Condition',t:'select',o:[['',''],['Good','Good'],['Needs minor repair','Needs minor repair'],['Needs major repair','Needs major repair'],['Unsafe','Unsafe']],half:1},
@@ -3821,8 +3813,10 @@ const BLD=[
  {k:'nfw',l:'Non-functional washroom',t:'select',o:YN,half:1},{k:'nfwn',l:'Non-functional washrooms (no.)',t:'number',half:1},
  {k:'nfb',l:'Non-functional building',t:'select',o:YN,half:1},{k:'nfbn',l:'Non-functional buildings (no.)',t:'number',half:1},
  {k:'nfk',l:'Non-functional kitchen shed',t:'select',o:YN,half:1},{k:'nfkn',l:'Non-functional kitchen sheds (no.)',t:'number',half:1},
- {k:'nfc',l:'Non-functional classroom',t:'select',o:YN,half:1},{k:'nfcn',l:'Non-functional classrooms (no.)',t:'number',half:1}];
-const NFS=[['nfw','Washroom'],['nfb','Building'],['nfk','Kitchen shed'],['nfc','Class room']];
+ {k:'nfc',l:'Non-functional classroom',t:'select',o:YN,half:1},{k:'nfcn',l:'Non-functional classrooms (no.)',t:'number',half:1},
+ {k:'nfo',l:'Non-functional — any other',t:'select',o:YN,half:1},{k:'nfon',l:'Non-functional — any other (no.)',t:'number',half:1},
+ {k:'nfox',l:'Name of the other structure(s)',t:'text'}];
+const NFS=[['nfw','Washroom'],['nfb','Building'],['nfk','Kitchen shed'],['nfc','Class room'],['nfo','Any other']];
 const RES=()=>[
  {k:'year',l:'Session / year',t:'number',req:1,d:new Date().getFullYear(),half:1},
  {k:'cls',l:'Class',t:'select',o:['5th','8th','9th','10th','11th','12th','Other'].map(c=>[c,c]),req:1,half:1},
@@ -4149,7 +4143,7 @@ const FAC=[
  ...YESNO('power','electricity'),...YESNO('water','drinking water'),...YESNO('ramp','ramp'),...YESNO('kitchen','MDM kitchen shed'),...YESNO('library','library'),...YESNO('lab','science lab'),...YESNO('stem','STEM lab'),...YESNO('astro','Astrophysics lab'),...YESNO('ict','ICT / smart class'),...YESNO('ground','playground'),
  ['tg0','No toilet for girls',b=>b.tg!==undefined&&b.tg!==''&&num(b.tg)===0],['tb0','No toilet for boys',b=>b.tb!==undefined&&b.tb!==''&&num(b.tb)===0],
  ['comp0','No computers',b=>b.computers!==undefined&&b.computers!==''&&num(b.computers)===0],
- ...YESNO('solar','solar panel'),['nfw_y','With non-functional washroom',b=>b.nfw==='Yes'],['nfb_y','With non-functional building',b=>b.nfb==='Yes'],['nfk_y','With non-functional kitchen shed',b=>b.nfk==='Yes'],['nfc_y','With non-functional classroom',b=>b.nfc==='Yes'],['nf_any','With any non-functional structure',b=>NFS.some(([k])=>b[k]==='Yes')],['ip_y','With interactive panels',b=>num(b.ipanel)>0],['ip0','No interactive panels',b=>b.ipanel!==undefined&&b.ipanel!==''&&num(b.ipanel)===0],
+ ...YESNO('solar','solar panel'),['nfw_y','With non-functional washroom',b=>b.nfw==='Yes'],['nfb_y','With non-functional building',b=>b.nfb==='Yes'],['nfk_y','With non-functional kitchen shed',b=>b.nfk==='Yes'],['nfc_y','With non-functional classroom',b=>b.nfc==='Yes'],['nfo_y','With other non-functional structure',b=>b.nfo==='Yes'],['nf_any','With any non-functional structure',b=>NFS.some(([k])=>b[k]==='Yes')],['ip_y','With interactive panels',b=>num(b.ipanel)>0],['ip0','No interactive panels',b=>b.ipanel!==undefined&&b.ipanel!==''&&num(b.ipanel)===0],
  ['dilap','With dilapidated buildings',b=>num(b.dilap)>0],['unsafe','With unsafe buildings',b=>num(b.unsafe)>0],
  ['c_unsafe','Condition: Unsafe',b=>b.cond==='Unsafe'],['c_major','Condition: Needs major repair',b=>b.cond==='Needs major repair'],['c_minor','Condition: Needs minor repair',b=>b.cond==='Needs minor repair'],['c_good','Condition: Good',b=>b.cond==='Good'],
  ['own','Own building',b=>b.own==='Own building'],['rent','Rented building',b=>b.own==='Rented'],['rentfree','Rent free building',b=>b.own==='Rent free'],
@@ -4183,6 +4177,7 @@ const REP={
  transfers:{t:'Transfers',g:[[3,'New place'],[1,'Designation']],f:['from','to'],cols:['Employee','Designation','From','To','Order no.','Order date','Relieving date','Done by','Remarks'],
   rows:o=>S.staff.flatMap(x=>(x.hist||[]).map(h=>({x,h}))).filter(({h})=>{const d=h.rdate||String(h.at).slice(0,10);return (!o.from||d>=o.from)&&(!o.to||d<=o.to)}).sort((a,b)=>String(a.h.at).localeCompare(String(b.h.at))).map(({x,h})=>[x.name,x.desig,h.fromName,h.toName,h.order,fdate(h.odate),fdate(h.rdate),h.by,h.rem])}
 };
+delete REP.mdm;delete REP.accounts; // MDM and cash book reports are no longer used
 const csvCell=v=>{v=v==null?'':String(v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const toCsv=(cols,rows)=>'\ufeff'+[cols,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
 
@@ -4368,7 +4363,7 @@ function render(){
   $('who').textContent=me||isOff()||isT()?'Sign out':'Admin ▾';
   if(hadQ&&$('q')){$('q').focus();try{$('q').setSelectionRange(pos,pos)}catch(e){}}
 }
-function tabs(){return isOff()||isT()?[['home','Home']]:mySid()?[['home','Home'],['mdm','MDM'],['establishment','Staff']]:[['home','Home'],['accounts','Accounts'],['mdm','MDM'],['schools','Schools'],['establishment','Establishment']]}
+function tabs(){return isOff()||isT()?[['home','Home']]:mySid()?[['home','Home'],['establishment','Staff']]:[['home','Home'],['schools','Schools'],['establishment','Establishment']]}
 function go(t){if(!VIEWS[t]||!tabs().some(x=>x[0]===t))t='home';if(ui.tab!==t){ui.q='';DM.on=null;DM.sel.clear()}ui.tab=t;if(location.hash.slice(1)!==t)history.replaceState(null,'','#'+t);render();scrollTo(0,0)}
 $('rf').onclick=async()=>{
   const b=$('rf');if(b.classList.contains('spin'))return;b.classList.add('spin');
