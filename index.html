@@ -3041,6 +3041,14 @@ function infoLetterForm(r,sid){
     const nx={...x,let:lt};save('infor',nx);infoLetter(r,sid,nx,STU[sid],$('ile'),sigUse(sid)?sigGet(sid):'')};
   openD();
 }
+/* full name for the letterhead: GMS / BHSS / GGHS … written out for government schools */
+const schFull=s=>{const n=String(s.name||'').replace(/\s+/g,' ').trim();if(isPvt(s))return n;
+  return n.replace(/^(G\.?\s?)?([GB]\.?\s?)?(H\.?\s?S\.?\s?S|H\.?\s?S|M\.?\s?S|P\.?\s?S)\b\.?\s*[-,:]?\s*/i,(m,g,b,t)=>(g?'Government ':'')+(b?(/g/i.test(b)?'Girls ':'Boys '):'')+({HSS:'Higher Secondary',HS:'High',MS:'Middle',PS:'Primary'}[t.replace(/[^a-z]/gi,'').toUpperCase()])+' School ').replace(/^Govt\.?\s+/i,'Government ').trim()};
+/* every school gets its own letter design, always the same one, worked out from its UDISE code */
+const schLook=s=>{let h=2166136261;for(const c of String(s.udise||s.sid||s.id||s.name)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}
+  h^=h>>>15;h=Math.imul(h,2246822519);h^=h>>>13;h=Math.imul(h,3266489917);h=(h^h>>>16)>>>0;
+  const hue=h%360;h=Math.floor(h/360);const hd=h%6;h=Math.floor(h/6);const fr=h%4;h=Math.floor(h/4);const ft=h%3;h=Math.floor(h/3);const ac=(hue+[35,150,180,210][h%4])%360;
+  return {hd,fr,ft,hue,ac,c:`hsl(${hue} 58% 25%)`,m:`hsl(${hue} 48% 42%)`,l:`hsl(${hue} 45% 96%)`,b:`hsl(${hue} 28% 80%)`,a:`hsl(${ac} 62% 45%)`}};
 /* the school's reply as a printable letter, on the school's heading */
 function infoLetter(r,sid,x,SL,er,sig){
   const s=school(sid);if(!s||!x){if(er)er.textContent='Send the information first.';return}
@@ -3052,29 +3060,38 @@ function infoLetter(r,sid,x,SL,er,sig){
   const QF=(r.fields||[]).filter(f=>!(q&&stuDupF(f))),RW=x.rows&&x.rows.length>1?x.rows:null;
   const qaM=RW?`<table><thead><tr><th>S. No.</th>${QF.map(f=>`<th>${esc(f.l)}</th>`).join('')}</tr></thead><tbody>${RW.map((a,i)=>`<tr><td class="n">${i+1}</td>${QF.map(f=>`<td>${esc(a[f.id]??'')}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'';
   const qa=RW?'':(r.fields||[]).filter(f=>!(q&&stuDupF(f))).map((f,i)=>`<tr><td class="n">${i+1}</td><td>${esc(f.l)}</td><td><b>${esc(x.ans?.[f.id]??'—')}</b></td></tr>`).join('');
+  const K=schLook(s),full=schFull(s),ad=[[s.village,'Zone Trehgam','Kupwara (J&K)'].filter(Boolean).join(', '),s.email&&'✉ '+s.email,s.phone&&'☎ '+s.phone].filter(Boolean);
+  const nf=Math.max(17,Math.min(31,Math.floor(840/Math.max(1,full.length)))),af=Math.max(8.5,Math.min(13,Math.floor(9500/Math.max(1,ad.join('   ').length))/10));
+  const HD=[
+   `.lh{padding:20px 22px 10px;text-align:center}.lh h1{color:var(--c)}.lh .ad{border-top:3px double var(--c);border-bottom:1px solid var(--c);padding:6px 0;margin-top:8px}`,
+   `.lh{padding:20px 22px 16px;text-align:center;background:var(--c);color:#fff;border-bottom:5px solid var(--a)}.lh .ad{color:#fff;margin-top:7px}`,
+   `.lh{margin:16px 22px 0;padding:10px 16px;border-left:9px solid var(--c);background:var(--l)}.lh h1{color:var(--c)}.lh .ad{margin-top:6px;padding-top:6px;border-top:1.5px solid var(--a)}`,
+   `.lh{margin:16px 22px 0;padding:14px 12px 10px;text-align:center;border:2px solid var(--c);border-radius:14px;box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 4px var(--a)}.lh h1{color:var(--c)}.lh .ad{margin-top:6px}`,
+   `.lh{padding:16px 22px 26px;text-align:center;background:linear-gradient(120deg,var(--c),var(--m));color:#fff;border-radius:0 0 50% 50%/0 0 26px 26px}.lh .ad{margin-top:6px}`,
+   `.lh{padding:0 22px 8px;text-align:center}.lh:before{content:'';display:block;height:15px;margin:0 -22px 14px;background:linear-gradient(90deg,var(--c) 0 33.3%,var(--a) 33.3% 66.6%,var(--m) 66.6%)}.lh h1{color:var(--c)}.lh .ad{margin-top:7px;padding:5px 0;background:var(--l);border-radius:99px}`][K.hd];
+  const FR=[`.pg{border:1.5px solid var(--b);border-radius:6px}`,`.pg{border:4px double var(--c)}`,`.pg{border:1px solid var(--b);border-bottom:9px solid var(--c)}`,`.pg{border:1px solid var(--b);border-left:7px solid var(--a);border-right:7px solid var(--c)}`][K.fr];
+  const FT=[`Georgia,'Times New Roman',serif`,`'Trebuchet MS','Segoe UI',Roboto,Arial,sans-serif`,`'Palatino Linotype',Palatino,'Noto Serif','Times New Roman',serif`][K.ft];
   const css=`@page{size:A4;margin:10mm 11mm 12mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+   :root{--c:${K.c};--m:${K.m};--l:${K.l};--b:${K.b};--a:${K.a}}
    body{font:14px/1.55 Georgia,'Times New Roman',serif;color:#1d2333;margin:0 auto;max-width:190mm;padding:10px;background:#fff}
-   .bar{position:sticky;top:0;z-index:5;background:#fff;padding:8px 0;text-align:right}.bar button{font:600 14px system-ui;padding:9px 18px;border-radius:10px;border:0;background:#1b3a6b;color:#fff}@media print{.bar{display:none}body{padding:0}}
-   .pg{position:relative;border:1.5px solid #c9d3e6;border-radius:6px;overflow:hidden;min-height:272mm;display:flex;flex-direction:column}
-   .wm{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%) rotate(-18deg);font:700 150px/1 Georgia,serif;color:#1b3a6b;opacity:.045;white-space:nowrap;pointer-events:none}
-   .lh{position:relative;display:flex;align-items:center;gap:14px;padding:14px 18px 12px;background:linear-gradient(135deg,#1b3a6b,#2d5aa8 70%,#3a6cc4);color:#fff}
-   .lh .em{flex:none;width:66px;height:66px;border-radius:50%;background:#fff;color:#1b3a6b;display:grid;place-items:center;font:700 24px/1 Georgia,serif;box-shadow:0 0 0 3px #e0b93a,0 0 0 5px #ffffff55}
-   .lh .tx{flex:1;text-align:center;min-width:0}.lh h1{margin:0;font-size:25px;line-height:1.2;letter-spacing:1px;text-transform:uppercase}.lh .ad{font:12.5px/1.4 system-ui,Arial,sans-serif;opacity:.92;margin-top:3px}
-   .lh .ud{flex:none;text-align:center;background:#ffffff22;border:1px solid #ffffff55;border-radius:8px;padding:5px 9px;font:11px/1.3 system-ui,Arial,sans-serif}.lh .ud b{display:block;font-size:13px;letter-spacing:.5px}
-   .gold{height:5px;background:linear-gradient(90deg,#e0b93a,#f6e08a,#e0b93a)}
-   .ct{position:relative;padding:12px 22px 0;flex:1}
-   .rw{display:flex;justify-content:space-between;margin:4px 0 10px;font-size:13.5px}.rw span{background:#f2f5fb;border-radius:6px;padding:3px 10px}
-   .to p{margin:0}.sj{margin:12px 0;padding:8px 12px;border-left:4px solid #e0b93a;background:#fbf8ee}.sj b{color:#1b3a6b}
-   h3{font:700 13.5px system-ui,Arial,sans-serif;color:#1b3a6b;margin:14px 0 5px;text-transform:uppercase;letter-spacing:.6px}h3 span{background:#1b3a6b;color:#fff;border-radius:999px;padding:1px 9px;margin-left:6px;font-size:12px}
+   .bar{position:sticky;top:0;z-index:5;background:#fff;padding:8px 0;text-align:right}.bar button{font:600 14px system-ui;padding:9px 18px;border-radius:10px;border:0;background:var(--c);color:#fff}@media print{.bar{display:none}body{padding:0}}
+   .pg{position:relative;overflow:hidden;min-height:272mm;display:flex;flex-direction:column}
+   .wm{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%) rotate(-18deg);font:700 150px/1 Georgia,serif;color:var(--c);opacity:.045;white-space:nowrap;pointer-events:none}
+   .lh{position:relative}.lh h1{margin:0;font:700 ${nf}px/1.2 ${FT};text-transform:uppercase;letter-spacing:.4px;overflow-wrap:anywhere}.lh .ud{font:700 13px/1.4 system-ui,Arial,sans-serif;letter-spacing:.8px;margin-top:4px}.lh .ad{font:600 ${af}px/1.45 system-ui,Arial,sans-serif}.lh .ad span{white-space:nowrap}.lh .ad span~span:before{content:'|';margin:0 8px;opacity:.55}
+   ${HD}
+   ${FR}
+   .ct{position:relative;padding:14px 22px 0;flex:1}
+   .rw{display:flex;justify-content:space-between;margin:4px 0 10px;font-size:13.5px}.rw span{background:var(--l);border-radius:6px;padding:3px 10px}
+   .to p{margin:0}.sj{margin:12px 0;padding:8px 12px;border-left:4px solid var(--a);background:var(--l)}.sj b{color:var(--c)}
+   h3{font:700 13.5px system-ui,Arial,sans-serif;color:var(--c);margin:14px 0 5px;text-transform:uppercase;letter-spacing:.6px}h3 span{background:var(--c);color:#fff;border-radius:999px;padding:1px 9px;margin-left:6px;font-size:12px}
    table{width:100%;border-collapse:collapse;margin:4px 0 8px;font:12.5px/1.4 system-ui,Arial,sans-serif;position:relative}
-   th{background:#1b3a6b;color:#fff;font-weight:600;text-align:left;padding:6px 7px;border:1px solid #1b3a6b}td{border:1px solid #c9d3e6;padding:5px 7px;vertical-align:top}tbody tr:nth-child(even) td{background:#f4f7fc}td.n{text-align:center;width:30px;color:#1b3a6b;font-weight:700}
+   th{background:var(--c);color:#fff;font-weight:600;text-align:left;padding:6px 7px;border:1px solid var(--c)}td{border:1px solid var(--b);padding:5px 7px;vertical-align:top}tbody tr:nth-child(even) td{background:var(--l)}td.n{text-align:center;width:30px;color:var(--c);font-weight:700}
    .cert{margin:12px 0 0;font-style:italic;color:#333}
-   .ft{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:14px;padding:26px 22px 14px}
-   .qr{text-align:center;width:96px}.qr svg{width:92px;height:92px;display:block;margin:0 auto;border:1.5px solid #c9d3e6;border-radius:6px;padding:3px;background:#fff}.qr small{display:block;font:9.5px/1.3 system-ui,Arial,sans-serif;color:#555;margin-top:3px}
-   .seal{width:86px;height:86px;border:1.5px dashed #9aa7c2;border-radius:50%;display:grid;place-items:center;color:#9aa7c2;font:10px system-ui;text-align:center}
-   .sg{text-align:center;min-width:210px;font-size:13.5px}.sg .ln{border-top:1.5px solid #1d2333;margin-bottom:4px}.sg b{color:#1b3a6b}
-   .fb{background:#1b3a6b;color:#fff;font:10.5px/1.4 system-ui,Arial,sans-serif;text-align:center;padding:5px 10px}
-   @media screen and (max-width:640px){body{padding:4px}.pg{min-height:0}.lh{padding:10px}.lh .em{width:48px;height:48px;font-size:18px}.lh h1{font-size:18px}.lh .ud{display:none}.ct{padding:10px 10px 0}.ft{flex-wrap:wrap;justify-content:center;padding:18px 10px 10px}.sg{min-width:0;flex:1 1 100%;order:-1;margin-bottom:12px}table{font-size:11px}th,td{padding:3px 4px}.wm{font-size:80px}}`;
+   .ft{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:14px;padding:26px 22px 14px;break-inside:avoid}
+   .qr{text-align:center;width:104px;flex:none}.qr svg{width:100px;height:100px;display:block;margin:0 auto;border:1.5px solid var(--b);border-radius:6px;padding:3px;background:#fff}.qr small{display:block;font:9.5px/1.3 system-ui,Arial,sans-serif;color:#555;margin-top:3px}
+   .sg{text-align:center;min-width:230px;max-width:62%;font-size:13.5px}.sg .sp{height:74px;display:flex;align-items:flex-end;justify-content:center}.sg img{max-width:200px;max-height:72px}.sg .ln{border-top:1.5px solid #1d2333;margin-bottom:4px}.sg b{color:var(--c);font-size:15px}
+   .fb{border-top:1px solid var(--b);color:#555;font:10px/1.4 system-ui,Arial,sans-serif;text-align:center;padding:5px 10px}
+   @media screen and (max-width:640px){body{padding:4px}.pg{min-height:0}.lh h1{font-size:${Math.min(21,nf)}px}.lh .ad{font-size:11px}.lh .ad span{display:block;white-space:normal;overflow-wrap:anywhere}.lh .ad wbr{display:none}.lh .ad span~span:before{content:none}.ct{padding:10px 10px 0}.ft{padding:18px 10px 10px;gap:8px}.qr{width:84px}.qr svg{width:80px;height:80px}.sg{min-width:0}table{font-size:11px}th,td{padding:3px 4px}.wm{font-size:80px}}`;
   const DT=detOf(r);const dd=y=>y.man?{...y,...(y.d||{})}:{...det(y.id),...y};
   const sh=[['S. No.'],['Name of student'],...DT.map(k=>[SDH[k]]),...cols.map(c=>[c.l])];
   const srow=(y,i)=>{const d=dd(y);return `<tr><td class="n">${i+1}</td><td>${esc(y.name)}</td>${DT.map(k=>`<td>${esc(k==='cls'&&!DT.includes('sec')?(d.cls?clsN(d.cls)+(d.sec?' '+d.sec:''):''):detVal(k,d))}</td>`).join('')}${cols.map(c=>`<td>${esc(y.x?.[c.id]??'')}</td>`).join('')}</tr>`};
@@ -3082,7 +3099,7 @@ function infoLetter(r,sid,x,SL,er,sig){
   const vUrl=location.origin+location.pathname+'?iv='+encodeURIComponent(r.id+'~'+sid);
   const qr=trQR(['Information from '+String(s.name).slice(0,44),String(r.title).slice(0,50),'Sent '+new Date(x.at).toLocaleDateString('en-IN')+(St.length?' · '+St.length+' students':''),'Verify: '+vUrl].join('\n'));
   const body=`<div class="pg"><div class="wm">${esc(ini2)}</div>
-   <div class="lh"><div class="em">${esc(ini2)}</div><div class="tx"><h1>${esc(s.name)}</h1><div class="ad">${esc([s.village,'Zone Trehgam, District Kupwara (J&K)'].filter(Boolean).join(', '))}</div><div class="ad">${esc([s.phone&&'📞 '+s.phone,s.email&&'✉ '+s.email].filter(Boolean).join('   '))}</div></div>${s.udise?`<div class="ud">UDISE<b>${esc(s.udise)}</b></div>`:''}</div><div class="gold"></div>
+   <div class="lh"><h1>${esc(full)}</h1>${s.udise?`<div class="ud">UDISE Code: ${esc(s.udise)}</div>`:''}<div class="ad">${ad.map(t=>`<span>${esc(t)}</span>`).join('<wbr>')}</div></div>
    <div class="ct">
    <div class="rw"><span>No. ${LT.no?esc(LT.no):'______________'}</span><span>Dated: ${esc(dt)}</span></div>
    <div class="to"><p>To</p>${String(LT.to||'The Zonal Education Officer,\nTrehgam.').split('\n').filter(l=>l.trim()).map((l,i)=>`<p style="margin-left:28px">${i?esc(l):'<b>'+esc(l)+'</b>'}</p>`).join('')}</div>
@@ -3096,8 +3113,8 @@ function infoLetter(r,sid,x,SL,er,sig){
    ${x.bld?(()=>{const F=BLDQ().filter(f=>f.k in x.bld);return `<h3>Building details</h3><table><thead><tr><th>S. No.</th><th>Particulars</th><th>Details</th></tr></thead><tbody>${F.map((f,i)=>`<tr><td class="n">${i+1}</td><td>${esc(f.l)}</td><td><b>${esc(bldShow(x.bld[f.k]))}</b></td></tr>`).join('')}</tbody></table>`})():''}
    ${x.rem?(msgOnly(r)?`<p style="white-space:pre-wrap">${esc(x.rem)}</p>`:`<p><b>Remarks:</b> ${esc(x.rem)}</p>`):''}
    ${msgOnly(r)&&!x.rem&&!St.length?'':'<p class="cert">Certified that the above information is correct as per the records of the institution.</p>'}</div>
-   <div class="ft"><div class="qr">${qr}<small>Scan to verify this letter</small></div><div class="seal">School<br>seal</div><div class="sg">${sig?`<img src="${sig}" alt="" style="display:block;margin:0 auto -4px;max-width:190px;max-height:72px">`:''}<div class="ln"></div><b>Head of Institution</b>${hoi?'<br>'+esc(hoi):''}<br>${esc(s.name)}</div></div>
-   <div class="fb">${esc(s.name)}${s.udise?' · UDISE '+esc(s.udise):''} · Sent through Education Zone Trehgam on ${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}))}</div></div>`;
+   <div class="ft"><div class="qr">${qr}<small>Scan to verify this letter</small></div><div class="sg"><div class="sp">${sig?`<img src="${sig}" alt="">`:''}</div><div class="ln"></div>${hoi?`<b>${esc(hoi)}</b><br>`:''}${esc(s.hoiDesig||'Head of Institution')}<br>${esc(full)}</div></div>
+   <div class="fb">Sent through Education Zone Trehgam on ${esc(new Date(x.at).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}))}</div></div>`;
   trOpen(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.name+' - '+r.title)}</title><style>${css}</style></head><body><div class="bar"><button onclick="print()">Print / Save as PDF</button></div>${body}</body></html>`,er);
 }
 function openInfoAdmin(){
