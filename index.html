@@ -724,6 +724,14 @@ function formD(ttl,fs,item,onSave,onDel,onBack){
   if(onDel)$('fdel').onclick=onDel;
   openD();
 }
+/* "information is correct" declaration: the save button works only once ticked */
+function declBox(txt){const f=$('frm');if(!f)return;const btn=f.querySelector('.acts .pri');
+  f.querySelector('.acts').insertAdjacentHTML('beforebegin',`<label id="dclw" style="display:flex;gap:10px;align-items:flex-start;margin:14px 0 4px;padding:12px;border:2px solid #d27a14;border-radius:12px;background:color-mix(in srgb,#d27a14 8%,var(--panel));font-size:14.5px;line-height:1.5;cursor:pointer"><input type="checkbox" id="dcl" style="width:22px;height:22px;flex:none;margin-top:1px;accent-color:#d27a14"><span id="dclt"></span></label>`);
+  const set=()=>{$('dclt').innerHTML=typeof txt==='function'?txt():txt};set();if(typeof txt==='function')f.addEventListener('input',set);
+  const sync=()=>{btn.disabled=!$('dcl').checked;btn.style.opacity=$('dcl').checked?'':'.5'};$('dcl').onchange=()=>{sync();$('ferr').textContent=''};sync();
+  f.addEventListener('submit',e=>{if(!$('dcl').checked){e.preventDefault();e.stopImmediatePropagation();$('ferr').textContent='Please tick the declaration first.'}},true)}
+const declRec=by=>({by:String(by||'').trim(),at:new Date().toISOString()});
+const declTxt=r=>r&&r.at?`✓ Certified correct by ${esc(r.by||'—')} on ${esc(new Date(r.at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}))}`:'';
 function confirmD(ttl,msg,yes,fn,back){
   $('dt').textContent=ttl;
   $('dbody').innerHTML=`<p style="margin:0 0 16px">${msg}</p><div class="acts"><button id="cn">Cancel</button><button class="pri" id="cy">${yes}</button></div>`;
@@ -835,11 +843,11 @@ function openForm(col,item,back){
       if(o.name)o.pending=false;
     }
     if(col==='mdm'&&num(o.served)>num(o.enrolled))return 'Meals served can\'t be more than total students.';
-    if(col==='staff'){const er=staffFix(o);if(er)return er;if(stBusy)return 'Please wait — the photo is still uploading.';if(stPh!==undefined){const old=item?.photo;o.photo=stPh;if(old&&old!==stPh){try{assets?.delete(old)?.catch?.(()=>{})}catch(e){}}}}
+    if(col==='staff'){const er=staffFix(o);if(er)return er;if(!isAdmin())o.decl=declRec(o.name);if(stBusy)return 'Please wait — the photo is still uploading.';if(stPh!==undefined){const old=item?.photo;o.photo=stPh;if(old&&old!==stPh){try{assets?.delete(old)?.catch?.(()=>{})}catch(e){}}}}
     save(col,o);toast('Saved');back?back():closeD()},
     !isNew&&canDel(col,item)?()=>confirmD('Delete this record?',`“${esc(item.name||item.head||sname(item.school))}” will be removed for everyone. This can't be undone.`,'Delete',()=>{remove(col,item.id);toast('Deleted');back?back():closeD()},()=>openForm(col,item,back)):null,back);
   if(col==='schools')clsBox(item);
-  if(col==='staff'){staffMore(item);staffPhotoUI(item)}
+  if(col==='staff'){staffMore(item);staffPhotoUI(item);if(!isAdmin()){declBox(()=>`I, <b>${esc(($('f_name')?.value||'').trim()||'the staff member')}</b>, certify that the information submitted is correct and up-to-date. If any discrepancy is found in this information, I shall be personally responsible.`);$('frm').querySelector('.acts .pri').textContent=isNew?'Save':'Update'}}
 }
 
 /* ---------- staff service details: stay period, deployment, last postings ---------- */
@@ -1842,6 +1850,7 @@ function tEdit(){
     try{await FB.trSend(ch)}catch(e){return e&&e.code==='permission-denied'?'This was not accepted. Sign out, log in again and try once more. If it still fails, the new Firebase rules may not be published yet.':tErr(e)}
     toast('Sent to your school for approval');tReq()});
   $('frm').querySelector('.pri').textContent='Send for approval';retBox();
+  declBox(()=>`I, <b>${esc(($('f_name')?.value||x.name||'').trim())}</b>, certify that the information submitted by me is correct and up-to-date. If any discrepancy is found in this information, I shall be personally responsible.`);
   const hid=(k,h)=>$('f_'+k).closest('.f').hidden=h,sync=()=>{hid('tcat',$('f_desig').value!=='Teacher');hid('desigx',$('f_desig').value!=='Any other');hid('fifthsch',$('f_fifth').value!=='Yes')};$('f_desig').onchange=$('f_fifth').onchange=sync;sync();
   $('frm').insertAdjacentHTML('afterbegin','<p class="help" style="margin-top:0">Your record changes only after your school approves.</p>');
 }
@@ -3691,6 +3700,8 @@ const staffIn=s=>`<div class="av" style="border-radius:50%">${avH(s)}</div><div 
 const staffRow=s=>`<button class="row" data-pers="${esc(s.id)}">${staffIn(s)}${s.status&&s.status!=='Regular'?`<small style="color:var(--acc);white-space:nowrap">${esc(s.status)}</small>`:''}</button>`;
 
 /* ---------- school detail with sub-sections ---------- */
+const bldDecl=sc=>()=>`I, <b>${esc(sc.head||'the Head of Institution')}</b>, Head of Institution, <b>${esc(sc.name||'')}</b>, certify that the building information submitted by me is correct and up-to-date. If any discrepancy is found in this information, I shall be personally responsible.`;
+function bldForm(sc,id,back){formD('Building details',BLD,sc.bld||{},o=>{if(!isAdmin())o.decl=declRec(sc.head||'Head of Institution');patchSchool(id,{bld:o});toast('Saved');back()},null,back);if(!isAdmin()){declBox(bldDecl(sc));$('frm').querySelector('.acts .pri').textContent='Update'}}
 const SUBS=[['profile','Profile'],['students','Students'],['staff','Teachers & staff'],['building','Building'],['results','Results'],['photos','Photos'],['mdm','MDM']];
 const BLD=[
  {k:'own',l:'Building',t:'select',o:[['',''],['Own building','Own building'],['Rented','Rented'],['Rent free','Rent free'],['Other','Other']],half:1},
@@ -3739,8 +3750,9 @@ function openSchool(id,sub='profile'){
     b=`<div class="list">${staff.length?staff.map(staffRow).join(''):empty('No staff added',(ed?'Add every teacher and staff member posted here.':'The Zonal office will add these.'))}</div>${ed?`<div class="acts" style="margin-top:14px"><button id="sbulk">Add in bulk</button><button class="pri" id="sadd">Add staff</button></div><div class="acts" style="margin-top:10px"><button id="stt">Time table</button><button id="strq">Teacher requests</button></div>`:''}`;
   }
   if(sub==='building'){
-    const d=s.bld||{};const has=BLD.filter(f=>d[f.k]!==undefined&&d[f.k]!=='');
+    const d=s.bld||{};const has=BLD.filter(f=>d[f.k]!==undefined&&d[f.k]!=='');const dcl=declTxt(d.decl);
     b=has.length?`<dl class="kv">${has.map(f=>`<dt>${esc(f.l)}</dt><dd>${esc(d[f.k])}</dd>`).join('')}</dl>`:empty('No building details yet',(ed?'Add rooms, toilets, water, electricity and more.':'The Zonal office will add these.'));
+    if(dcl)b+=`<p class="help" style="margin:10px 0 0;color:#2f8a4a">${dcl}</p>`;
     if(ed)b+=`<div class="acts" style="margin-top:14px"><button class="pri" id="sbld">${has.length?'Edit':'Add'} building details</button></div>`;
   }
   if(sub==='results'){
@@ -3765,7 +3777,7 @@ function openSchool(id,sub='profile'){
   on('sstu',()=>studentForm(id));
   on('sadd',()=>openForm('staff',{school:id},back));
   on('sbulk',()=>openBulk('staff',id));on('stt',()=>openTT(id));on('strq',()=>openTreq(id));
-  on('sbld',()=>formD('Building details',BLD,s.bld||{},o=>{patchSchool(id,{bld:o});toast('Saved');back()},null,back));
+  on('sbld',()=>bldForm(s,id,back));
   on('sres',()=>resForm(id));
   on('smdm',()=>openForm('mdm',{school:id,enrolled:studs(s)||''},back));
   $('dbody').querySelectorAll('[data-res]').forEach(x=>x.onclick=()=>ed&&resForm(id,(s.res||[]).find(r=>r.id===x.dataset.res)));
@@ -3811,7 +3823,7 @@ function openPerson(id){
   $('dt').textContent=s.name;
   const top=s.photo?`<div style="display:flex;justify-content:center;margin-bottom:14px"><img src="${blob(s.photo)}" alt="Photo of ${esc(s.name)}" style="width:120px;height:120px;border-radius:50%;object-fit:cover"></div>`:'';
   const kv=[['Designation',dsg(s)],['Section',s.section],['Subject',s.subject],['Posted at',s.school?sname(s.school):'Zonal Education Office'],['Employee ID',s.empid],['Phone',s.phone],['Qualification',s.qual],['Year of birth',yob(s.dob)],['Date of joining',fdate(s.doj)],['Year of retirement',ret],['Status',s.status],...svcKv(s),['Teacher ID',s.tlid],['Updated by teacher',s.tupd&&fdate(s.tupd.slice(0,10))]];
-  $('dbody').innerHTML=`${top}<dl class="kv">${kv.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${postsH(s)}${(s.hist||[]).length?`<div class="box"><h4>Transfer history</h4>${[...s.hist].reverse().map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join('')}</div>`:''}${canEdit(s.school)||isAdmin()?'<div class="acts" style="margin-top:18px"><button id="ptr">Transfer</button><button class="pri" id="pedit">Edit record</button></div>'+(s.school?`<div class="acts" style="margin-top:10px"><button id="ptl">${s.tlid?'Teacher login ✓':'Create teacher login'}</button></div>`:''):''}`;
+  $('dbody').innerHTML=`${top}<dl class="kv">${kv.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${s.decl?`<p class="help" style="margin:8px 0 0;color:#2f8a4a">${declTxt(s.decl)}</p>`:''}${postsH(s)}${(s.hist||[]).length?`<div class="box"><h4>Transfer history</h4>${[...s.hist].reverse().map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join('')}</div>`:''}${canEdit(s.school)||isAdmin()?'<div class="acts" style="margin-top:18px"><button id="ptr">Transfer</button><button class="pri" id="pedit">Edit record</button></div>'+(s.school?`<div class="acts" style="margin-top:10px"><button id="ptl">${s.tlid?'Teacher login ✓':'Create teacher login'}</button></div>`:''):''}`;
   if($('ptl'))$('ptl').onclick=()=>openTl(id);
   if($('pedit'))$('pedit').onclick=()=>openForm('staff',s,()=>openPerson(id));
   if($('ptr'))$('ptr').onclick=()=>openTransfer(id);
@@ -4317,7 +4329,7 @@ function act(d){
   if(d.hoi){openHoi(mySid());return}
   if(d.do&&mySid()){const id=mySid(),sc=school(id),back=()=>openSchool(id,{stu:'students',bld:'building',res:'results',ph:'photos',prof:'profile'}[d.do]);
     if(d.do==='stu')studentForm(id);
-    else if(d.do==='bld')formD('Building details',BLD,sc.bld||{},o=>{patchSchool(id,{bld:o});toast('Saved');back()},null,back);
+    else if(d.do==='bld')bldForm(sc,id,back);
     else if(d.do==='res')resForm(id);
     else if(d.do==='ph')openSchool(id,'photos');
     else if(d.do==='prof')openForm('schools',sc,back);
