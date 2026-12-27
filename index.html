@@ -795,7 +795,7 @@ staff:(item)=>{const n=!item?.id;return [
  {k:'doa',l:'Date of appointment',t:'date',half:1},{k:'pens',l:'GPF or NPS',t:'select',o:[['',''],['GPF','GPF'],['NPS','NPS']],half:1},
  {k:'doj',l:'Date of joining the department',t:'date'},
  {k:'dop',l:'Date of promotion (optional)',t:'date'},
- {k:'status',l:'Status',t:'select',o:[['Regular','Regular'],['Contractual','Contractual'],['On deputation','On deputation'],['Attached','Attached']]},
+ {k:'status',l:'Status',t:'select',o:[['Regular','Regular'],['Contractual','Contractual']]},
  ...(item&&item.school===''?[{k:'section',l:'Section deals with',t:'text',dl:SECTIONS}]:[]),
  {h:'Present place of working',i:'schools',c:'#c8371e'},
  {k:'school',l:'Working in school / office',t:'select',o:postingOpts()},
@@ -2921,7 +2921,7 @@ async function infoFill(rid){
     <div id="ifmf" hidden style="border:1.5px solid #1971c2;border-radius:14px;padding:10px 12px;margin-top:8px;background:var(--panel)">
      <b style="font-size:14px">Details of the person</b><p class="help" style="margin:2px 0 6px">Only the details asked for are needed.</p>
      <input id="ifm_name" placeholder="Name *" style="${inp};width:100%">
-     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">${SDT.map(k=>`<label style="font-size:12px;color:var(--mute);${['res'].includes(k)?'grid-column:1/-1':''}">${esc(STDH[k])}${k==='desig'?`<select id="ifm_${k}" style="${inp};width:100%;margin-top:2px"><option value="">—</option>${DESIG.map(d=>`<option>${esc(d)}</option>`).join('')}</select>`:k==='pens'?`<select id="ifm_${k}" style="${inp};width:100%;margin-top:2px"><option value="">—</option><option>GPF</option><option>NPS</option></select>`:k==='status'?`<select id="ifm_${k}" style="${inp};width:100%;margin-top:2px">${['Regular','Contractual','On deputation','Attached'].map(d=>`<option>${d}</option>`).join('')}</select>`:k==='post'?`<select id="ifm_${k}" style="${inp};width:100%;margin-top:2px"><option value="">—</option><option>Own post</option><option>Deployment</option></select>`:`<input id="ifm_${k}" ${k==='doa'||k==='doj'?'type="date"':''} style="${inp};width:100%;margin-top:2px">`}</label>`).join('')}</div>
+     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">${SDT.map(k=>`<label style="font-size:12px;color:var(--mute);${['res'].includes(k)?'grid-column:1/-1':''}">${esc(STDH[k])}${k==='desig'?`<select id="ifm_${k}" style="${inp};width:100%;margin-top:2px"><option value="">—</option>${DESIG.map(d=>`<option>${esc(d)}</option>`).join('')}</select>`:k==='pens'?`<select id="ifm_${k}" style="${inp};width:100%;margin-top:2px"><option value="">—</option><option>GPF</option><option>NPS</option></select>`:k==='status'?`<select id="ifm_${k}" style="${inp};width:100%;margin-top:2px">${['Regular','Contractual'].map(d=>`<option>${d}</option>`).join('')}</select>`:k==='post'?`<select id="ifm_${k}" style="${inp};width:100%;margin-top:2px"><option value="">—</option><option>Own post</option><option>Deployment</option></select>`:`<input id="ifm_${k}" ${k==='doa'||k==='doj'?'type="date"':''} style="${inp};width:100%;margin-top:2px">`}</label>`).join('')}</div>
      <p class="err" id="ifme" style="margin:6px 0 0"></p>
      <div style="display:flex;gap:6px;margin-top:8px;justify-content:flex-end"><button type="button" class="cxbtn g" id="ifmx" style="height:38px">Cancel</button><button type="button" class="cxbtn" id="ifmok" style="height:38px;background:#1971c2">Add &amp; tick</button></div>
     </div>`:''}
