@@ -777,6 +777,7 @@ staff:(item)=>{const n=!item?.id;return [
  {h:'Personal details',i:'user',c:'#2e5aa8'},
  {k:'name',l:'Full name',t:'text',req:1},
  {k:'desig',l:'Designation',t:'select',o:[...(n?[['','Choose…']]:[]),...DESIG.map(dOpt)],req:1},
+ {k:'tcat',l:'Teacher category',t:'select',o:[['','Choose…'],...TCAT.map(d=>[d,d])]},
  {k:'desigx',l:'Write the designation *',t:'text'},
  {box:'vtbox'},
  {k:'empid',l:'Employee ID',t:'text',half:1},
@@ -794,8 +795,7 @@ staff:(item)=>{const n=!item?.id;return [
  {k:'doa',l:'Date of appointment',t:'date',half:1},{k:'pens',l:'GPF or NPS',t:'select',o:[['',''],['GPF','GPF'],['NPS','NPS']],half:1},
  {k:'doj',l:'Date of joining the department',t:'date'},
  {k:'dop',l:'Date of promotion (optional)',t:'date'},
- {k:'tcat',l:'Teacher category',t:'select',o:[['','Choose…'],...TCAT.map(d=>[d,d])]},
- {k:'status',l:'Status',t:'select',o:[['Regular','Regular'],['Contractual','Contractual'],['On deputation','On deputation'],['Attached','Attached'],['Retired','Retired']]},
+ {k:'status',l:'Status',t:'select',o:[['Regular','Regular'],['Contractual','Contractual'],['On deputation','On deputation'],['Attached','Attached']]},
  ...(item&&item.school===''?[{k:'section',l:'Section deals with',t:'text',dl:SECTIONS}]:[]),
  {h:'Present place of working',i:'schools',c:'#c8371e'},
  {k:'school',l:'Working in school / office',t:'select',o:postingOpts()},
@@ -1963,7 +1963,7 @@ function tMe(){
 }
 const TF=()=>[
  {h:'Personal details',i:'user',c:'#2e5aa8'},
- {k:'name',l:'Full name',t:'text',req:1},{k:'desig',l:'Designation',t:'select',o:DESIG.map(dOpt),req:1},{k:'desigx',l:'Write the designation *',t:'text'},{box:'vtbox'},
+ {k:'name',l:'Full name',t:'text',req:1},{k:'desig',l:'Designation',t:'select',o:DESIG.map(dOpt),req:1},{k:'tcat',l:'Teacher category',t:'select',o:[['','Choose…'],...TCAT.map(d=>[d,d])]},{k:'desigx',l:'Write the designation *',t:'text'},{box:'vtbox'},
  {k:'empid',l:'Employee ID',t:'text',half:1},{k:'phone',l:'Phone',t:'tel',half:1},
  {k:'dob',l:'Year of birth',t:'text',half:1},{k:'ret',l:'Year of retirement (60 years)',t:'text',half:1},{k:'qual',l:'Qualification',t:'text'},{k:'subject',l:'Subject',t:'text',half:1},{k:'pgsub',l:'Subject in PG',t:'text',half:1},
  {h:'Residence',i:'home',c:'#7048e8'},
@@ -1973,7 +1973,6 @@ const TF=()=>[
  {h:'Service details',i:'book',c:'#1f7a7a'},
  {k:'doa',l:'Date of appointment',t:'date',half:1},{k:'pens',l:'GPF or NPS',t:'select',o:[['',''],['GPF','GPF'],['NPS','NPS']],half:1},
  {k:'doj',l:'Date of joining the department',t:'date'},{k:'dop',l:'Date of promotion',t:'date'},
- {k:'tcat',l:'Teacher category',t:'select',o:[['','Choose…'],...TCAT.map(d=>[d,d])]},
  {k:'wfrom',l:'Working here from (date)',t:'date'},{k:'fifth',l:'5th Zone Served',t:'select',o:YN},{k:'fifthsch',l:'Name of school served in 5th Zone',t:'text'}];
 const TFK=()=>[...TF().filter(f=>f.k&&f.k!=='ret'),{k:'trade',l:'Trade'},{k:'vtco',l:'Name of Company'}],trVal=(k,v)=>v?/^(doj|dop|wfrom|doa)$/.test(k)?fdate(v):String(v):'—';
 const trJ=q=>{try{const o=JSON.parse(q.j),ks=TFK().map(f=>f.k);return Object.fromEntries(Object.entries(o).filter(([k,v])=>ks.includes(k)&&typeof v==='string').map(([k,v])=>[k,k==='dob'?yob(v):v]))}catch(e){return {}}};
