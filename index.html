@@ -575,7 +575,7 @@ const clsOf=s=>{const w=Array.isArray(s?.classes)&&s.classes.length?s.classes:CL
 const HEADS=['Salary','MDM Funds','Samagra Shiksha','Contingency','Scholarship','Other'];
 const OFFICE_DESIG=['Zonal Education Officer','Deputy ZEO','Head Assistant','Accounts Assistant','Senior Assistant','Junior Assistant','Computer Operator / DEO','Teacher (attached)','Orderly','Driver','Chowkidar'];
 const SECTIONS=['Establishment','Accounts','Salary / Pay bills','MDM','Samagra Shiksha','Scholarships','Academics / Exams','UDISE / Data','RTI / Grievances','Store','Diary / Dispatch','Court cases','Pension','General'];
-const DESIG=['Principal','Headmaster','Lecturer','Master','Teacher','Physical Education Teacher','PEM','REK','Aaya','Head Assistant','Senior Assistant','Junior Assistant','Lab Assistant','Library Bearer','Warden','VT','Contractual','MTS','Cook','Orderly','Zonal Education Officer','Deputy ZEO','Accounts Assistant','Computer Operator / DEO','Teacher (attached)','Driver','Chowkidar','Any other'];
+const DESIG=['Principal','Headmaster','Lecturer','Master','Teacher','Physical Education Teacher','PEM','REK','Aaya','Head Assistant','Senior Assistant','Junior Assistant','Lab Assistant','Library Bearer','Warden','VT','Contractual','MTS','Cook','Orderly','Zonal Education Officer','Deputy ZEO','Accounts Assistant','Computer Operator / DEO','Driver','Chowkidar','Any other'];
 const ADDL=['MDM Incharge','Scholarship Incharge','Cultural Incharge','Office Incharge','UDISE Incharge','HPC Incharge','Books Incharge','Uniform Incharge','Any other'];
 const addlOf=x=>(x.addl||[]).map(a=>a==='Any other'?x.addlx||a:a);
 const TCAT=['GLT','RRT','SC Category','PM Package','Any other'];
@@ -883,6 +883,8 @@ function resFix(o){
 const SHORTD=['VT','Cook','Aaya'];
 const isVT=x=>!!x&&x.desig==='VT',isShort=x=>!!x&&SHORTD.includes(x.desig);
 const vtKv=(x,kv)=>isShort(x)?[['Designation',x.desig],...(isVT(x)?[['Trade',x.trade],['Name of Company',x.vtco]]:[]),['Posted at',x.school?sname(x.school):''],['Date of joining in this school',fdate(x.wfrom)],['Residence',x.res],['Mobile No',x.phone],['Teacher ID',x.tlid]]:kv;
+// a Data Entry Operator (Computer Operator / DEO) has no Employee ID, so it is neither asked nor shown
+const noEmp=x=>/computer operator|data entry|\bdeo\b/i.test(x?.desig==='Any other'?x.desigx||'':x?.desig||'');
 function vtUI(item,isNew){
   const frm=$('frm'),d=$('f_desig'),bx=$('vtbox');if(!d||!bx)return;
   // these boxes show the same details as the long form, so nothing is stored twice
@@ -897,7 +899,9 @@ function vtUI(item,isNew){
     // details that are not asked from a VT are switched off, so older saved values stay as they are
     frm.querySelectorAll('section.fs input,section.fs select,section.fs textarea').forEach(e=>{if(bx.contains(e))e.disabled=!v;else if(!keep.has(e))e.disabled=v});
     if(isNew)$('f_wfrom').required=!v;if(v)P.forEach(([a,b])=>{$('f_'+a).value=$('f_'+b).value});
-    ['trade','vtco'].forEach(k=>{const e=$('f_'+k);e.disabled=!t;e.closest('.f').hidden=!t})};
+    ['trade','vtco'].forEach(k=>{const e=$('f_'+k);e.disabled=!t;e.closest('.f').hidden=!t});
+    const ne=noEmp({desig:d.value,desigx:$('f_desigx').value}),em=$('f_empid');em.disabled=v||ne;em.closest('.f').hidden=ne;$('f_phone').closest('.f').style.gridColumn=ne?'1/-1':''};
+  $('f_desigx').addEventListener('input',sync);
   d.addEventListener('change',sync);sync();
 }
 function staffFix(o){
@@ -1953,7 +1957,7 @@ async function openXfer(tab){
 function tMe(){
   const m=meT();if(!m)return;const x=m.rec,ret=retOn(x.dob).slice(0,4);$('dt').textContent='My details';
   $('dbody').innerHTML=`${x.photo?`<div style="display:flex;justify-content:center;margin-bottom:14px"><img src="${blob(x.photo)}" alt="" style="width:110px;height:110px;border-radius:50%;object-fit:cover"></div>`:''}
-   ${kvH(vtKv(x,[['Teacher ID',x.tlid],['Name',x.name],['Designation',dsg(x)],['Employee ID',x.empid],['Subject',x.subject],['Posted at',sname(m.sid)],['Phone',x.phone],['Qualification',x.qual],['Year of birth',yob(x.dob)],['Date of joining',fdate(x.doj)],['Year of retirement',ret],['Status',x.status||'Regular'],...svcKv(x)]))}${isShort(x)?'':postsH(x)}
+   ${kvH(vtKv(x,[['Teacher ID',x.tlid],['Name',x.name],['Designation',dsg(x)],['Employee ID',noEmp(x)?'':x.empid],['Subject',x.subject],['Posted at',sname(m.sid)],['Phone',x.phone],['Qualification',x.qual],['Year of birth',yob(x.dob)],['Date of joining',fdate(x.doj)],['Year of retirement',ret],['Status',x.status||'Regular'],...svcKv(x)]))}${isShort(x)?'':postsH(x)}
    <div class="acts" style="margin-top:18px"><button class="pri" id="tme">Edit my details</button></div>`;
   $('tme').onclick=tEdit;openD();
 }
@@ -3329,7 +3333,7 @@ function officialCardH(x){
   return `<div style="border:1px solid var(--line);border-radius:18px;padding:14px;margin-top:6px;background:var(--panel)">
    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">${x.photo?`<img src="${blob(x.photo)}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover">`:`<div style="width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,#2e5aa8 14%,transparent);color:#2e5aa8;font-weight:800;font-size:20px">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</div>`}
    <div><b style="font-size:17px">${esc(x.name)}</b><div class="help" style="margin:2px 0 0">${esc(x.desig||'')}${x.subject?' · '+esc(x.subject):''}</div></div></div>
-   ${kvH(vtKv(seeStaff(x)?x:null,[['Employee code',seeStaff(x)?x.empid:''],['Designation',dsg(x)],['Subject',x.subject],['Posted at',x.school?(sc?.name||'—'):'Zonal Education Office, Trehgam'],['School UDISE',sc?.udise],['Sub-section',sc?catName(sc.cat)+' School':''],['Section',x.section],...(seeStaff(x)?[['Phone',x.phone],['Qualification',x.qual],['Year of birth',yob(x.dob)],['Date of joining',fdate(x.doj)],['Year of retirement',ret],['Status',x.status||'Regular'],...svcKv(x)]:[])]))}${seeStaff(x)?(isShort(x)?'':postsH(x)):'<p class="help" style="margin:12px 0 0">Only the person\'s own school and the Zonal Office can see full details.</p>'}
+   ${kvH(vtKv(seeStaff(x)?x:null,[['Employee code',seeStaff(x)&&!noEmp(x)?x.empid:''],['Designation',dsg(x)],['Subject',x.subject],['Posted at',x.school?(sc?.name||'—'):'Zonal Education Office, Trehgam'],['School UDISE',sc?.udise],['Sub-section',sc?catName(sc.cat)+' School':''],['Section',x.section],...(seeStaff(x)?[['Phone',x.phone],['Qualification',x.qual],['Year of birth',yob(x.dob)],['Date of joining',fdate(x.doj)],['Year of retirement',ret],['Status',x.status||'Regular'],...svcKv(x)]:[])]))}${seeStaff(x)?(isShort(x)?'':postsH(x)):'<p class="help" style="margin:12px 0 0">Only the person\'s own school and the Zonal Office can see full details.</p>'}
    ${sc?`<div class="acts" style="margin-top:12px"><button data-srsch="${esc(sc.id)}">View school details</button></div>`:''}
    ${boxH('Transfer history',(seeStaff(x)?hist:[]).map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join(''))}</div>`;
 }
@@ -3346,7 +3350,7 @@ function schoolCardH(s){
    ${s.head?`<div style="display:flex;gap:12px;align-items:center;padding:10px;border-radius:14px;background:var(--bg);margin-bottom:12px">${s.hoiPhoto?`<img src="${blob(s.hoiPhoto)}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover">`:`<div style="width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,#c8371e 14%,transparent);color:#c8371e;font-weight:800;font-size:20px">${esc(s.head.trim().charAt(0).toUpperCase())}</div>`}<div><small class="help" style="margin:0">Head of Institution</small><div><b>${esc(s.head)}</b></div><small class="help" style="margin:0">${esc(s.hoiDesig||'')}</small></div></div>`:''}
    ${kvH([['UDISE code',s.udise],['School ID',s.sid],['Type',mgName(s)+' school'],['Sub-section',catName(s.cat)],['Phone',s.phone],['Email',s.email],['Location',s.village],['Established',s.est],['Medium',s.medium],['Students',studs(s)?`${studs(s)} (Boys ${num(s.boys)}, Girls ${num(s.girls)})`:''],['CWSN',s.cwsn],['SC / ST',s.scst],['Staff posted',staff.length]])}
    ${boxH('Students class-wise',srows?`<table class="t"><thead><tr><th>Class</th><th>Boys</th><th>Girls</th><th>Total</th></tr></thead><tbody>${srows}</tbody><tfoot><tr><td>Total</td><td>${tb}</td><td>${tg}</td><td>${tb+tg}</td></tr></tfoot></table>`:'')}
-   ${boxH(`Staff (${staff.length})`,staff.map(x=>`<p style="margin:6px 0;font-size:14px">${x.photo?`<img src="${blob(x.photo)}" alt="" loading="lazy" style="width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px">`:''}<b>${esc(x.name)}</b> · ${esc(x.desig||'')}${x.subject?' ('+esc(x.subject)+')':''}${seeStaff(x)&&x.empid?`<br><small class="help">Emp. code ${esc(x.empid)}${x.phone?' · '+esc(x.phone):''}</small>`:''}</p>`).join(''))}
+   ${boxH(`Staff (${staff.length})`,staff.map(x=>`<p style="margin:6px 0;font-size:14px">${x.photo?`<img src="${blob(x.photo)}" alt="" loading="lazy" style="width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px">`:''}<b>${esc(x.name)}</b> · ${esc(x.desig||'')}${x.subject?' ('+esc(x.subject)+')':''}${seeStaff(x)&&x.empid&&!noEmp(x)?`<br><small class="help">Emp. code ${esc(x.empid)}${x.phone?' · '+esc(x.phone):''}</small>`:''}</p>`).join(''))}
    ${boxH('Building',bh.length?kvH(bh.map(f=>[esc(f.l),d[f.k]])):'')}
    ${boxH('Results',rs.map(r=>{const p=num(r.appeared)?Math.round(num(r.passed)/num(r.appeared)*100):0;return `<p style="margin:6px 0;font-size:14px"><b>${esc(r.year)} · Class ${esc(r.cls)}</b>: ${num(r.passed)} of ${num(r.appeared)} passed (${p}%)${r.topper?`<br><small class="help">Topper ${esc(r.topper)}${r.tpct?' — '+esc(r.tpct)+'%':''}</small>`:''}</p>`}).join(''))}
    ${boxH(`Photos (${ph.length})`,ph.length?`<div class="ph">${ph.map((p,i)=>`<figure><img src="${blob(p.id)}" alt="Photo ${i+1}" loading="lazy"></figure>`).join('')}</div>`:'')}
@@ -4123,7 +4127,7 @@ function openPerson(id){
   const ret=retOn(s.dob).slice(0,4);
   $('dt').textContent=s.name;
   const top=s.photo?`<div style="display:flex;justify-content:center;margin-bottom:14px"><img src="${blob(s.photo)}" alt="Photo of ${esc(s.name)}" style="width:120px;height:120px;border-radius:50%;object-fit:cover"></div>`:'';
-  const kv=vtKv(s,[['Designation',dsg(s)],['Section',s.section],['Subject',s.subject],['Posted at',s.school?sname(s.school):'Zonal Education Office'],['Employee ID',s.empid],['Phone',s.phone],['Qualification',s.qual],['Year of birth',yob(s.dob)],['Date of joining',fdate(s.doj)],['Year of retirement',ret],['Status',s.status],...svcKv(s),['Teacher ID',s.tlid],['Updated by teacher',s.tupd&&fdate(s.tupd.slice(0,10))]]);
+  const kv=vtKv(s,[['Designation',dsg(s)],['Section',s.section],['Subject',s.subject],['Posted at',s.school?sname(s.school):'Zonal Education Office'],['Employee ID',noEmp(s)?'':s.empid],['Phone',s.phone],['Qualification',s.qual],['Year of birth',yob(s.dob)],['Date of joining',fdate(s.doj)],['Year of retirement',ret],['Status',s.status],...svcKv(s),['Teacher ID',s.tlid],['Updated by teacher',s.tupd&&fdate(s.tupd.slice(0,10))]]);
   $('dbody').innerHTML=`${top}<dl class="kv">${kv.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${s.decl?`<p class="help" style="margin:8px 0 0;color:#2f8a4a">${declTxt(s.decl)}</p>`:''}${isShort(s)?'':postsH(s)}${(s.hist||[]).length?`<div class="box"><h4>Transfer history</h4>${[...s.hist].reverse().map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join('')}</div>`:''}${canEdit(s.school)||isAdmin()?'<div class="acts" style="margin-top:18px"><button id="ptr">Transfer</button><button class="pri" id="pedit">Edit record</button></div>'+(s.school?`<div class="acts" style="margin-top:10px"><button id="ptl">${s.tlid?'Teacher login ✓':'Create teacher login'}</button></div>`:''):''}`;
   if($('ptl'))$('ptl').onclick=()=>openTl(id);
   if($('pedit'))$('pedit').onclick=()=>openForm('staff',s,()=>openPerson(id));
