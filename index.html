@@ -257,6 +257,7 @@ table.t{width:100%;border-collapse:collapse;font-size:15px}
 .fs>h4{margin:0;display:flex;align-items:center;gap:12px;padding:12px 14px;font-size:17px;line-height:1.2;background:color-mix(in srgb,var(--c) 13%,var(--panel))}
 .fs>h4 i{width:38px;height:38px;flex:none;border-radius:12px;background:var(--c);color:#fff;display:grid;place-items:center}.fs>h4 i svg{width:22px;height:22px}
 .fs>div{padding:14px 14px 4px}
+.vtf>.sp,.vtf section.fs:not(:first-of-type),.vtf section.fs:first-of-type>div>:not(.vtk){display:none}
 .sp{display:flex;gap:14px;align-items:center;margin-bottom:16px;padding:14px;border-radius:18px;background:var(--acc2)}
 .sp>div:first-child{background:var(--panel)!important;border:3px solid var(--panel);box-shadow:0 2px 10px #0003}
 dialog:has(.fs) .dh{background:linear-gradient(135deg,#c8371e,#8f2414);color:#fff;border:0}dialog:has(.fs) .x{background:#fff3;color:#fff}
@@ -775,6 +776,9 @@ schools:(item)=>isAdmin()&&!item?.id?[
 staff:(item)=>{const n=!item?.id;return [
  {h:'Personal details',i:'user',c:'#2e5aa8'},
  {k:'name',l:'Full name',t:'text',req:1},
+ {k:'desig',l:'Designation',t:'select',o:[...(n?[['','Choose…']]:[]),...DESIG.map(dOpt)],req:1},
+ {k:'desigx',l:'Write the designation *',t:'text'},
+ {box:'vtbox'},
  {k:'empid',l:'Employee ID',t:'text',half:1},
  {k:'phone',l:'Phone',t:'tel',half:1},
  {k:'dob',l:'Year of birth',t:'text',half:1},
@@ -790,9 +794,7 @@ staff:(item)=>{const n=!item?.id;return [
  {k:'doa',l:'Date of appointment',t:'date',half:1},{k:'pens',l:'GPF or NPS',t:'select',o:[['',''],['GPF','GPF'],['NPS','NPS']],half:1},
  {k:'doj',l:'Date of joining the department',t:'date'},
  {k:'dop',l:'Date of promotion (optional)',t:'date'},
- {k:'desig',l:'Designation',t:'select',o:[...(n?[['','Choose…']]:[]),...DESIG.map(dOpt)],req:1},
  {k:'tcat',l:'Teacher category',t:'select',o:[['','Choose…'],...TCAT.map(d=>[d,d])]},
- {k:'desigx',l:'Write the designation *',t:'text'},
  {k:'status',l:'Status',t:'select',o:[['Regular','Regular'],['Contractual','Contractual'],['On deputation','On deputation'],['Attached','Attached'],['Retired','Retired']]},
  ...(item&&item.school===''?[{k:'section',l:'Section deals with',t:'text',dl:SECTIONS}]:[]),
  {h:'Present place of working',i:'schools',c:'#c8371e'},
@@ -852,7 +854,7 @@ function openForm(col,item,back){
     save(col,o);toast('Saved');back?back():closeD()},
     !isNew&&canDel(col,item)?()=>confirmD('Delete this record?',`“${esc(item.name||item.head||sname(item.school))}” will be removed for everyone. This can't be undone.`,'Delete',()=>{remove(col,item.id);toast('Deleted');back?back():closeD()},()=>openForm(col,item,back)):null,back);
   if(col==='schools')clsBox(item);
-  if(col==='staff'){staffMore(item);staffPhotoUI(item);if(!isAdmin()){declBox(()=>`I, <b>${esc(($('f_name')?.value||'').trim()||'the staff member')}</b>, certify that the information submitted is correct and up-to-date. If any discrepancy is found in this information, I shall be personally responsible.`);$('frm').querySelector('.acts .pri').textContent=isNew?'Save':'Update'}}
+  if(col==='staff'){staffMore(item);vtUI(item,isNew);staffPhotoUI(item);if(!isAdmin()){declBox(()=>`I, <b>${esc(($('f_name')?.value||'').trim()||'the staff member')}</b>, certify that the information submitted is correct and up-to-date. If any discrepancy is found in this information, I shall be personally responsible.`);$('frm').querySelector('.acts .pri').textContent=isNew?'Save':'Update'}}
 }
 
 /* ---------- staff service details: stay period, deployment, last postings ---------- */
@@ -877,7 +879,28 @@ function resFix(o){
   if(o.doa&&o.doa>today())return 'The date of appointment can\'t be in the future.';
   if(o.doa&&o.doj&&o.doa>o.doj)return 'The date of appointment can\'t be after the date of joining.';
   return ''}
+/* ---------- VT (vocational trainer): a short form with only a few details ---------- */
+const isVT=x=>!!x&&x.desig==='VT';
+const vtKv=(x,kv)=>isVT(x)?[['Designation','VT'],['Trade',x.trade],['Name of Company',x.vtco],['Posted at',x.school?sname(x.school):''],['Date of joining in this school',fdate(x.wfrom)],['Residence',x.res],['Mobile No',x.phone],['Teacher ID',x.tlid]]:kv;
+function vtUI(item,isNew){
+  const frm=$('frm'),d=$('f_desig'),bx=$('vtbox');if(!d||!bx)return;
+  // these boxes show the same details as the long form, so nothing is stored twice
+  const P=[['vtjoin','wfrom'],['vtres','res'],['vtphone','phone']];if(isAdmin()&&$('f_school'))P.push(['vtschool','school']);
+  bx.innerHTML=field({k:'trade',l:'Trade',t:'text'},item?.trade)+field({k:'vtco',l:'Name of Company',t:'text'},item?.vtco)+
+    (P[3]?field({k:'vtschool',l:'Working in school',t:'select',o:postingOpts()},$('f_school').value):'')+
+    field({k:'vtjoin',l:'Date of joining in this school',t:'date',req:isNew})+field({k:'vtres',l:'Residence',t:'text'})+field({k:'vtphone',l:'Mobile No',t:'tel'});
+  P.forEach(([a,b])=>{const e=$('f_'+a),to=$('f_'+b);e.removeAttribute('name');e.oninput=e.onchange=()=>{to.value=e.value;to.dispatchEvent(new Event('change'))}});
+  const keep=new Set(['name','desig','desigx',...P.map(x=>x[1])].map(k=>$('f_'+k)));
+  ['name','desig'].forEach(k=>$('f_'+k).closest('.f').classList.add('vtk'));bx.classList.add('vtk');
+  const sync=()=>{const v=d.value==='VT';frm.classList.toggle('vtf',v);bx.hidden=!v;
+    // details that are not asked from a VT are switched off, so older saved values stay as they are
+    frm.querySelectorAll('section.fs input,section.fs select,section.fs textarea').forEach(e=>{if(bx.contains(e))e.disabled=!v;else if(!keep.has(e))e.disabled=v});
+    if(isNew)$('f_wfrom').required=!v;if(v)P.forEach(([a,b])=>{$('f_'+a).value=$('f_'+b).value})};
+  d.addEventListener('change',sync);sync();
+}
 function staffFix(o){
+  if(isVT(o)){o.tcat=o.desigx='';o.status=o.status||'Regular';return o.wfrom&&o.wfrom>today()?'The date of joining can\'t be in the future.':''}
+  if(o.trade)o.trade='';if(o.vtco)o.vtco='';
   {const e=resFix(o);if(e)return e}
   o.dob=String(o.dob||'').trim();{const e=yobBad(o.dob);if(e)return e;const was=o.id&&S.staff.find(x=>x.id===o.id)?.dob;if(was&&yob(was)===o.dob)o.dob=was}
   o.addl=ADDL.filter(a=>stAdd.has(a));o.addlx=stAdd.has('Any other')?$('addlx').value.trim():'';if(stAdd.has('Any other')&&!o.addlx)return 'Write the other additional assignment.';
@@ -1928,13 +1951,14 @@ async function openXfer(tab){
 function tMe(){
   const m=meT();if(!m)return;const x=m.rec,ret=retOn(x.dob).slice(0,4);$('dt').textContent='My details';
   $('dbody').innerHTML=`${x.photo?`<div style="display:flex;justify-content:center;margin-bottom:14px"><img src="${blob(x.photo)}" alt="" style="width:110px;height:110px;border-radius:50%;object-fit:cover"></div>`:''}
-   ${kvH([['Teacher ID',x.tlid],['Name',x.name],['Designation',dsg(x)],['Employee ID',x.empid],['Subject',x.subject],['Posted at',sname(m.sid)],['Phone',x.phone],['Qualification',x.qual],['Year of birth',yob(x.dob)],['Date of joining',fdate(x.doj)],['Year of retirement',ret],['Status',x.status||'Regular'],...svcKv(x)])}${postsH(x)}
+   ${kvH(vtKv(x,[['Teacher ID',x.tlid],['Name',x.name],['Designation',dsg(x)],['Employee ID',x.empid],['Subject',x.subject],['Posted at',sname(m.sid)],['Phone',x.phone],['Qualification',x.qual],['Year of birth',yob(x.dob)],['Date of joining',fdate(x.doj)],['Year of retirement',ret],['Status',x.status||'Regular'],...svcKv(x)]))}${isVT(x)?'':postsH(x)}
    <div class="acts" style="margin-top:18px"><button class="pri" id="tme">Edit my details</button></div>`;
   $('tme').onclick=tEdit;openD();
 }
 const TF=()=>[
  {h:'Personal details',i:'user',c:'#2e5aa8'},
- {k:'name',l:'Full name',t:'text',req:1},{k:'empid',l:'Employee ID',t:'text',half:1},{k:'phone',l:'Phone',t:'tel',half:1},
+ {k:'name',l:'Full name',t:'text',req:1},{k:'desig',l:'Designation',t:'select',o:DESIG.map(dOpt),req:1},{k:'desigx',l:'Write the designation *',t:'text'},{box:'vtbox'},
+ {k:'empid',l:'Employee ID',t:'text',half:1},{k:'phone',l:'Phone',t:'tel',half:1},
  {k:'dob',l:'Year of birth',t:'text',half:1},{k:'ret',l:'Year of retirement (60 years)',t:'text',half:1},{k:'qual',l:'Qualification',t:'text'},{k:'subject',l:'Subject',t:'text',half:1},{k:'pgsub',l:'Subject in PG',t:'text',half:1},
  {h:'Residence',i:'home',c:'#7048e8'},
  {k:'res',l:'Residence (village / mohalla)',t:'text'},
@@ -1942,10 +1966,10 @@ const TF=()=>[
  {k:'pin',l:'Pincode',t:'text',half:1},{k:'epic',l:'EPIC No. (voter ID card)',t:'text',half:1},
  {h:'Service details',i:'book',c:'#1f7a7a'},
  {k:'doa',l:'Date of appointment',t:'date',half:1},{k:'pens',l:'GPF or NPS',t:'select',o:[['',''],['GPF','GPF'],['NPS','NPS']],half:1},
- {k:'doj',l:'Date of joining the department',t:'date'},{k:'dop',l:'Date of promotion',t:'date'},{k:'desig',l:'Designation',t:'select',o:DESIG.map(dOpt),req:1},
- {k:'tcat',l:'Teacher category',t:'select',o:[['','Choose…'],...TCAT.map(d=>[d,d])]},{k:'desigx',l:'Write the designation *',t:'text'},
+ {k:'doj',l:'Date of joining the department',t:'date'},{k:'dop',l:'Date of promotion',t:'date'},
+ {k:'tcat',l:'Teacher category',t:'select',o:[['','Choose…'],...TCAT.map(d=>[d,d])]},
  {k:'wfrom',l:'Working here from (date)',t:'date'},{k:'fifth',l:'5th Zone Served',t:'select',o:YN},{k:'fifthsch',l:'Name of school served in 5th Zone',t:'text'}];
-const TFK=()=>TF().filter(f=>f.k&&f.k!=='ret'),trVal=(k,v)=>v?/^(doj|dop|wfrom|doa)$/.test(k)?fdate(v):String(v):'—';
+const TFK=()=>[...TF().filter(f=>f.k&&f.k!=='ret'),{k:'trade',l:'Trade'},{k:'vtco',l:'Name of Company'}],trVal=(k,v)=>v?/^(doj|dop|wfrom|doa)$/.test(k)?fdate(v):String(v):'—';
 const trJ=q=>{try{const o=JSON.parse(q.j),ks=TFK().map(f=>f.k);return Object.fromEntries(Object.entries(o).filter(([k,v])=>ks.includes(k)&&typeof v==='string').map(([k,v])=>[k,k==='dob'?yob(v):v]))}catch(e){return {}}};
 const trRows=(q,x0)=>{const x={...x0,dob:yob(x0.dob)},ch=trJ(q);return TFK().filter(f=>f.k in ch&&String(x[f.k]||'')!==ch[f.k]).map(f=>({k:f.k,l:f.l.replace(' *',''),a:String(x[f.k]||''),b:ch[f.k]}))};
 const trLine=q=>`<b>${esc(q.l)}</b><br><span class="help" style="margin:0">${esc(trVal(q.k,q.a))}</span> → <b style="color:var(--ok)">${esc(trVal(q.k,q.b))}</b>`;
@@ -1955,17 +1979,18 @@ function tEdit(){
     const g=k=>String(o[k]||'').trim(),n=Object.fromEntries(TFK().map(f=>[f.k,g(f.k)]));
     if(n.phone){n.phone=n.phone.replace(/[\s-]/g,'').replace(/^(\+?91|0)(?=\d{10}$)/,'');if(!/^[6-9]\d{9}$/.test(n.phone)&&n.phone!==String(x.phone||''))return 'Please enter a correct 10-digit mobile number.'}
     if(n.desig!=='Teacher')n.tcat='';if(n.desig!=='Any other')n.desigx='';else if(!n.desigx)return 'Write the designation.';
+    if(isVT(n)){if(n.wfrom&&n.wfrom>today())return 'A date can\'t be in the future.'}else{n.trade=n.vtco='';
     if(n.fifth!=='Yes')n.fifthsch='';else if(!n.fifthsch)return 'Write the name of the school served in 5th Zone.';
     {const e=resFix(n);if(e)return e}
     const T=today(),yb=yobBad(n.dob);if(yb)return yb;if([n.doj,n.dop,n.wfrom].some(d=>d&&d>T))return 'A date can\'t be in the future.';
-    if(n.dob&&n.doj&&yob(n.doj)<=n.dob)return 'The date of joining must be after the year of birth.';if(n.doj&&n.dop&&n.dop<n.doj)return 'The date of promotion can\'t be before the date of joining.';if(n.doj&&n.wfrom&&n.wfrom<n.doj)return '“Working here from” can\'t be before the date of joining.';
+    if(n.dob&&n.doj&&yob(n.doj)<=n.dob)return 'The date of joining must be after the year of birth.';if(n.doj&&n.dop&&n.dop<n.doj)return 'The date of promotion can\'t be before the date of joining.';if(n.doj&&n.wfrom&&n.wfrom<n.doj)return '“Working here from” can\'t be before the date of joining.'}
     const ch={};for(const k in n)if(n[k]!==String(x[k]||''))ch[k]=n[k];
     if(!Object.keys(ch).length)return 'You have not changed anything.';if(JSON.stringify(ch).length>3500)return 'This is too long.';
     try{await FB.trSend(ch)}catch(e){return e&&e.code==='permission-denied'?'This was not accepted. Sign out, log in again and try once more. If it still fails, the new Firebase rules may not be published yet.':tErr(e)}
     toast('Sent to your school for approval');tReq()});
   $('frm').querySelector('.pri').textContent='Send for approval';retBox();
   declBox(()=>`I, <b>${esc(($('f_name')?.value||x.name||'').trim())}</b>, certify that the information submitted by me is correct and up-to-date. If any discrepancy is found in this information, I shall be personally responsible.`);
-  const hid=(k,h)=>$('f_'+k).closest('.f').hidden=h,sync=()=>{hid('tcat',$('f_desig').value!=='Teacher');hid('desigx',$('f_desig').value!=='Any other');hid('fifthsch',$('f_fifth').value!=='Yes')};$('f_desig').onchange=$('f_fifth').onchange=sync;sync();
+  const hid=(k,h)=>$('f_'+k).closest('.f').hidden=h,sync=()=>{hid('tcat',$('f_desig').value!=='Teacher');hid('desigx',$('f_desig').value!=='Any other');hid('fifthsch',$('f_fifth').value!=='Yes')};$('f_desig').onchange=$('f_fifth').onchange=sync;sync();vtUI({...x,...(q?trJ(q):{})},false);
   $('frm').insertAdjacentHTML('afterbegin','<p class="help" style="margin-top:0">Your record changes only after your school approves.</p>');
 }
 function tReq(){ // the teacher sees what is waiting, or what the school decided
@@ -3301,7 +3326,7 @@ function officialCardH(x){
   return `<div style="border:1px solid var(--line);border-radius:18px;padding:14px;margin-top:6px;background:var(--panel)">
    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">${x.photo?`<img src="${blob(x.photo)}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover">`:`<div style="width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,#2e5aa8 14%,transparent);color:#2e5aa8;font-weight:800;font-size:20px">${esc((x.name||'?').trim().charAt(0).toUpperCase())}</div>`}
    <div><b style="font-size:17px">${esc(x.name)}</b><div class="help" style="margin:2px 0 0">${esc(x.desig||'')}${x.subject?' · '+esc(x.subject):''}</div></div></div>
-   ${kvH([['Employee code',seeStaff(x)?x.empid:''],['Designation',dsg(x)],['Subject',x.subject],['Posted at',x.school?(sc?.name||'—'):'Zonal Education Office, Trehgam'],['School UDISE',sc?.udise],['Sub-section',sc?catName(sc.cat)+' School':''],['Section',x.section],...(seeStaff(x)?[['Phone',x.phone],['Qualification',x.qual],['Year of birth',yob(x.dob)],['Date of joining',fdate(x.doj)],['Year of retirement',ret],['Status',x.status||'Regular'],...svcKv(x)]:[])])}${seeStaff(x)?postsH(x):'<p class="help" style="margin:12px 0 0">Only the person\'s own school and the Zonal Office can see full details.</p>'}
+   ${kvH(vtKv(seeStaff(x)?x:null,[['Employee code',seeStaff(x)?x.empid:''],['Designation',dsg(x)],['Subject',x.subject],['Posted at',x.school?(sc?.name||'—'):'Zonal Education Office, Trehgam'],['School UDISE',sc?.udise],['Sub-section',sc?catName(sc.cat)+' School':''],['Section',x.section],...(seeStaff(x)?[['Phone',x.phone],['Qualification',x.qual],['Year of birth',yob(x.dob)],['Date of joining',fdate(x.doj)],['Year of retirement',ret],['Status',x.status||'Regular'],...svcKv(x)]:[])]))}${seeStaff(x)?(isVT(x)?'':postsH(x)):'<p class="help" style="margin:12px 0 0">Only the person\'s own school and the Zonal Office can see full details.</p>'}
    ${sc?`<div class="acts" style="margin-top:12px"><button data-srsch="${esc(sc.id)}">View school details</button></div>`:''}
    ${boxH('Transfer history',(seeStaff(x)?hist:[]).map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join(''))}</div>`;
 }
@@ -4095,8 +4120,8 @@ function openPerson(id){
   const ret=retOn(s.dob).slice(0,4);
   $('dt').textContent=s.name;
   const top=s.photo?`<div style="display:flex;justify-content:center;margin-bottom:14px"><img src="${blob(s.photo)}" alt="Photo of ${esc(s.name)}" style="width:120px;height:120px;border-radius:50%;object-fit:cover"></div>`:'';
-  const kv=[['Designation',dsg(s)],['Section',s.section],['Subject',s.subject],['Posted at',s.school?sname(s.school):'Zonal Education Office'],['Employee ID',s.empid],['Phone',s.phone],['Qualification',s.qual],['Year of birth',yob(s.dob)],['Date of joining',fdate(s.doj)],['Year of retirement',ret],['Status',s.status],...svcKv(s),['Teacher ID',s.tlid],['Updated by teacher',s.tupd&&fdate(s.tupd.slice(0,10))]];
-  $('dbody').innerHTML=`${top}<dl class="kv">${kv.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${s.decl?`<p class="help" style="margin:8px 0 0;color:#2f8a4a">${declTxt(s.decl)}</p>`:''}${postsH(s)}${(s.hist||[]).length?`<div class="box"><h4>Transfer history</h4>${[...s.hist].reverse().map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join('')}</div>`:''}${canEdit(s.school)||isAdmin()?'<div class="acts" style="margin-top:18px"><button id="ptr">Transfer</button><button class="pri" id="pedit">Edit record</button></div>'+(s.school?`<div class="acts" style="margin-top:10px"><button id="ptl">${s.tlid?'Teacher login ✓':'Create teacher login'}</button></div>`:''):''}`;
+  const kv=vtKv(s,[['Designation',dsg(s)],['Section',s.section],['Subject',s.subject],['Posted at',s.school?sname(s.school):'Zonal Education Office'],['Employee ID',s.empid],['Phone',s.phone],['Qualification',s.qual],['Year of birth',yob(s.dob)],['Date of joining',fdate(s.doj)],['Year of retirement',ret],['Status',s.status],...svcKv(s),['Teacher ID',s.tlid],['Updated by teacher',s.tupd&&fdate(s.tupd.slice(0,10))]]);
+  $('dbody').innerHTML=`${top}<dl class="kv">${kv.filter(([,v])=>v).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${s.decl?`<p class="help" style="margin:8px 0 0;color:#2f8a4a">${declTxt(s.decl)}</p>`:''}${isVT(s)?'':postsH(s)}${(s.hist||[]).length?`<div class="box"><h4>Transfer history</h4>${[...s.hist].reverse().map(h=>`<p class="help" style="margin:4px 0">${esc(fdate(h.rdate||String(h.at).slice(0,10)))}: ${esc(h.fromName)} → <b>${esc(h.toName)}</b>${h.order?' · Order '+esc(h.order):''}</p>`).join('')}</div>`:''}${canEdit(s.school)||isAdmin()?'<div class="acts" style="margin-top:18px"><button id="ptr">Transfer</button><button class="pri" id="pedit">Edit record</button></div>'+(s.school?`<div class="acts" style="margin-top:10px"><button id="ptl">${s.tlid?'Teacher login ✓':'Create teacher login'}</button></div>`:''):''}`;
   if($('ptl'))$('ptl').onclick=()=>openTl(id);
   if($('pedit'))$('pedit').onclick=()=>openForm('staff',s,()=>openPerson(id));
   if($('ptr'))$('ptr').onclick=()=>openTransfer(id);
@@ -4334,8 +4359,8 @@ const REP={
     BLD.filter(f=>f.t==='select'&&(f.o===YN||f.k==='wall')).forEach(f=>{let y=0,no=0,p=0,nf=0;sc.forEach(s=>{const v=(s.bld||{})[f.k];if(v==='Yes'||v==='Complete')y++;else if(v==='No'||v==='None')no++;else if(v==='Partial')p++;else nf++});out.push([n,f.l,y,no,f.k==='wall'?p:'',nf])});
     [['ipanel','Schools with interactive panels'],['dilap','Schools with dilapidated buildings'],['unsafe','Schools with unsafe buildings']].forEach(([k,l])=>{let y=0,nf=0;sc.forEach(s=>{const v=(s.bld||{})[k];if(v===undefined||v==='')nf++;else if(num(v)>0)y++});out.push([n,l,y,sc.length-y-nf,'',nf])});
     const cnd={};sc.forEach(s=>{const v=(s.bld||{}).cond||'';cnd[v]=(cnd[v]||0)+1});['Good','Needs minor repair','Needs major repair','Unsafe'].forEach(k=>out.push([n,'Condition: '+k,cnd[k]||0,'','','']))});return out}},
- staff:{t:'Teachers & staff',g:[[4,'School (place of posting)'],[1,'Designation'],[6,'Sub-section'],[13,'Status'],[14,'Teacher category']],f:['mg','cat','school','desig','status','stc'],cols:['Name','Designation','Subject','Section (ZEO office)','Place of posting','School UDISE','Sub-section','Employee ID','Phone','Qualification','Year of birth','Date of joining','Year of retirement','Status','Teacher category','Date of promotion','Subject in PG','5th Zone Served','5th Zone school','Working on','Parent school','Parent zone','Parent district','Working here from','Stay period','Last postings','Additional assignments','Date of appointment','GPF / NPS','Residence','Tehsil','District (residence)','Pincode','EPIC No.'],
-  rows:o=>S.staff.filter(x=>{const sc=school(x.school);const g=(SF.find(f=>f[0]===o.desig)||SF[0])[2];const q2={};STC.filter(([k])=>k!=='desig'&&k!=='status').forEach(([k])=>{if(o['s_'+k])q2[k]=o['s_'+k]});if(!stfOk(q2,x))return false;return (o.school==='all'||(o.school==='zone'?!x.school:x.school===o.school))&&(o.cat==='all'||sc?.cat===o.cat)&&(!o.mg||o.mg==='all'||(!!sc&&mgOk(sc,o)))&&g(x)&&(o.status==='all'||(x.status||'Regular')===o.status)}).sort((a,b)=>placeName(a.school).localeCompare(placeName(b.school))||a.name.localeCompare(b.name)).map(x=>{const sc=school(x.school);const ret=retOn(x.dob).slice(0,4);return [x.name,x.desigx||x.desig,x.subject,x.section,placeName(x.school),sc?.udise,catName(sc?.cat),x.empid,x.phone,x.qual,yob(x.dob),fdate(x.doj),ret,x.status||'Regular',x.tcat,fdate(x.dop),x.pgsub,x.fifth,x.fifthsch,x.post,parentName(x),x.pzone,x.pdist,fdate(x.wfrom),stayNow(x),(x.posts||[]).map(postLine).join(' | '),addlOf(x).join(', '),fdate(x.doa),x.pens,x.res,x.tehsil,x.rdist,x.pin,x.epic]})},
+ staff:{t:'Teachers & staff',g:[[4,'School (place of posting)'],[1,'Designation'],[6,'Sub-section'],[13,'Status'],[14,'Teacher category']],f:['mg','cat','school','desig','status','stc'],cols:['Name','Designation','Subject','Section (ZEO office)','Place of posting','School UDISE','Sub-section','Employee ID','Phone','Qualification','Year of birth','Date of joining','Year of retirement','Status','Teacher category','Date of promotion','Subject in PG','5th Zone Served','5th Zone school','Working on','Parent school','Parent zone','Parent district','Working here from','Stay period','Last postings','Additional assignments','Date of appointment','GPF / NPS','Residence','Tehsil','District (residence)','Pincode','EPIC No.','Trade (VT)','Name of Company (VT)'],
+  rows:o=>S.staff.filter(x=>{const sc=school(x.school);const g=(SF.find(f=>f[0]===o.desig)||SF[0])[2];const q2={};STC.filter(([k])=>k!=='desig'&&k!=='status').forEach(([k])=>{if(o['s_'+k])q2[k]=o['s_'+k]});if(!stfOk(q2,x))return false;return (o.school==='all'||(o.school==='zone'?!x.school:x.school===o.school))&&(o.cat==='all'||sc?.cat===o.cat)&&(!o.mg||o.mg==='all'||(!!sc&&mgOk(sc,o)))&&g(x)&&(o.status==='all'||(x.status||'Regular')===o.status)}).sort((a,b)=>placeName(a.school).localeCompare(placeName(b.school))||a.name.localeCompare(b.name)).map(x=>{const sc=school(x.school);const ret=retOn(x.dob).slice(0,4);return [x.name,x.desigx||x.desig,x.subject,x.section,placeName(x.school),sc?.udise,catName(sc?.cat),x.empid,x.phone,x.qual,yob(x.dob),fdate(x.doj),ret,x.status||'Regular',x.tcat,fdate(x.dop),x.pgsub,x.fifth,x.fifthsch,x.post,parentName(x),x.pzone,x.pdist,fdate(x.wfrom),stayNow(x),(x.posts||[]).map(postLine).join(' | '),addlOf(x).join(', '),fdate(x.doa),x.pens,x.res,x.tehsil,x.rdist,x.pin,x.epic,x.trade,x.vtco]})},
  stulist:{t:'Students list (each student)',g:[[0,'School'],[3,'Class'],[2,'Sub-section']],f:['mg','cat','school','stu'],
   cols:()=>['School','UDISE','Sub-section','Class','Name of student',...SDET.filter(([k])=>k!=='cls').map(([k])=>SDH[k])],
   rows:o=>{const q={c1:o.s_c1,c2:o.s_c2};ISC.forEach(([k])=>{if(o['s_'+k])q[k]=o['s_'+k]});
