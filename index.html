@@ -1914,10 +1914,10 @@ function vTeach(){
   const m=meT();if(!m)return empty('Loading','Please wait a moment.');
   if(m.np)return empty('Choose your own PIN first','The first PIN is known to your school, so please change it before using the portal.')+`<div class="acts" style="margin:12px 0"><button data-out="1">Sign out</button><button class="pri" data-tch="pw">Choose my PIN</button></div>`;
   gvListen();ttListen(m.sid);const rq=m.req;const tc=myTT().length;const x=m.rec,n=k=>GRV.filter(g=>(g.status||'Open')===k).length;
-  return (rq?`<button class="banner" data-tch="req" style="background:${rq.st==='wait'?'#d27a14':(rq.no||[]).length?'#c8371e':'#2f8a4a'}">${svg('pen').replace('<svg','<svg width="28" height="28"')}<div class="m"><b>${rq.st==='wait'?'Waiting for school approval':(rq.no||[]).length?(rq.ok||[]).length?'Some changes were not approved':'Changes not approved':'Changes approved'}</b><small>${rq.st==='wait'?'You asked to change your details':'Tap to see the reply from your school'}</small></div>›</button>`:'')+
+  return (rq?`<button class="banner" data-tch="req" style="background:${rq.st==='wait'?'#d27a14':(rq.no||[]).length?'#c8371e':'#2f8a4a'}">${svg('pen').replace('<svg','<svg width="28" height="28"')}<div class="m"><b>${rq.st==='wait'?'Waiting for school approval':(rq.no||[]).length?(rq.ok||[]).length?'Some items were not approved':'Not approved':'Approved by your school'}</b><small>${rq.st==='wait'?ecWait().length?'Your E-Content or changes are with your school':'You asked to change your details':'Tap to see the reply from your school'}</small></div>›</button>`:'')+
   sumCard(x.name,[dsg(x),sname(m.sid)].filter(Boolean).join(' · '),[[GRV.length,'My grievances'],[n('Open')+n('In process'),'Pending'],[n('Resolved'),'Resolved']])+
   grp('My portal',C.green,[tile('data-tch="me"','user','My details',C.green),tile('data-tch="edit"','pen','Edit my details',C.green),tile('data-griev="1"','chat','Grievance','#c2255c'),
-   tile('data-tch="tt"','cal','My time table',C.blue,tc||''),tile('data-tch="xf"','swap','Transfer request','#0c8599'),tile('data-tch="as"','clipboard','Additional assignments',C.blue,addlOf(x).length||''),
+   tile('data-tch="ec"','plus','Add E&#8209;Content','#e03131'),tile('data-tch="ecm"','play','My E&#8209;Content','#e03131',ecMineT().length+ecWait().length||''),tile('data-tch="tt"','cal','My time table',C.blue,tc||''),tile('data-tch="xf"','swap','Transfer request','#0c8599'),tile('data-tch="as"','clipboard','Additional assignments',C.blue,addlOf(x).length||''),
    tile('data-tch="trn"','students','Trainings, events &amp; duty slips','#1971c2',(()=>{const L=myTrn(),C=myCt();const p=L.filter(o=>o.r.att==='P').length+C.filter(o=>o.on).length,u=L.filter(o=>!trOver(o.t)).length;return u?u+' new':p||''})())])+
   grp('More',C.slate,[ecTile(),dlTile(),tile('data-tch="pw"','lock','Change PIN',C.slate),tile('data-out="1"','out','Sign out',C.ink)]);
 }
@@ -2034,7 +2034,7 @@ function tEdit(){
     const T=today(),yb=yobBad(n.dob);if(yb)return yb;if([n.doj,n.dop,n.wfrom].some(d=>d&&d>T))return 'A date can\'t be in the future.';
     if(n.dob&&n.doj&&yob(n.doj)<=n.dob)return 'The date of joining must be after the year of birth.';if(n.doj&&n.dop&&n.dop<n.doj)return 'The date of promotion can\'t be before the date of joining.';if(n.doj&&n.wfrom&&n.wfrom<n.doj)return '“Working here from” can\'t be before the date of joining.'}
     const ch={};for(const k in n)if(n[k]!==String(x[k]||''))ch[k]=n[k];
-    if(!Object.keys(ch).length)return 'You have not changed anything.';if(JSON.stringify(ch).length>3500)return 'This is too long.';
+    if(!Object.keys(ch).length)return 'You have not changed anything.';{const w=ecWait();if(w.length)ch._ec=JSON.stringify(w)}if(JSON.stringify(ch).length>3500)return 'This is too long.';
     try{await FB.trSend(ch)}catch(e){return e&&e.code==='permission-denied'?'This was not accepted. Sign out, log in again and try once more. If it still fails, the new Firebase rules may not be published yet.':tErr(e)}
     toast('Sent to your school for approval');tReq()});
   $('frm').querySelector('.pri').textContent='Send for approval';retBox();
@@ -2043,10 +2043,10 @@ function tEdit(){
   $('frm').insertAdjacentHTML('afterbegin','<p class="help" style="margin-top:0">Your record changes only after your school approves.</p>');
 }
 function tReq(){ // the teacher sees what is waiting, or what the school decided
-  const m=meT();if(!m||!m.req)return tEdit();const q=m.req;$('dt').textContent='My change request';
-  if(q.st==='wait'){const R=trRows(q,m.rec);
-    $('dbody').innerHTML=`<p style="margin-top:0"><b>Waiting for your school's approval.</b><br><span class="help">Sent on ${esc(fdate(String(q.at).slice(0,10)))}</span></p><div class="list">${R.map(w=>`<div class="row"><div class="m">${trLine(w)}</div></div>`).join('')}</div><p class="err" id="trer"></p><div class="acts"><button id="trc">Cancel request</button><button class="pri" id="tre">Change it</button></div>`;
-    $('tre').onclick=tEdit;$('trc').onclick=()=>confirmD('Cancel this request?','Your record will stay as it is now.','Cancel request',async()=>{try{await FB.trCancel();toast('Request cancelled');closeD()}catch(e){toast('Could not cancel. Check the internet.')}},tReq)}
+  const m=meT();if(!m||!m.req)return tEdit();const q=m.req;$('dt').textContent='My request to school';
+  if(q.st==='wait'){const R=trRows(q,m.rec),EL=ecReq(q);
+    $('dbody').innerHTML=`<p style="margin-top:0"><b>Waiting for your school's approval.</b><br><span class="help">Sent on ${esc(fdate(String(q.at).slice(0,10)))}</span></p><div class="list">${R.map(w=>`<div class="row"><div class="m">${trLine(w)}</div></div>`).join('')}${EL.map(e=>`<div class="row"><div class="m">${ecLine(e)}</div></div>`).join('')}</div><p class="err" id="trer"></p><div class="acts"><button id="trc">Cancel request</button><button class="pri" id="tre">${EL.length&&!R.length?'My E-Content':'Change it'}</button></div>`;
+    $('tre').onclick=EL.length&&!R.length?openEcon:tEdit;$('trc').onclick=()=>confirmD('Cancel this request?',EL.length?'Everything waiting here will be cancelled, including E-Content.':'Your record will stay as it is now.','Cancel request',async()=>{try{await FB.trCancel();toast('Request cancelled');closeD()}catch(e){toast('Could not cancel. Check the internet.')}},tReq)}
   else{const li=(t,L,c)=>(L||[]).length?`<p style="margin:0 0 10px"><b style="color:${c}">${t}:</b> ${esc(L.join(', '))}</p>`:'';
     $('dbody').innerHTML=`<p class="help" style="margin-top:0">Your school replied on ${esc(fdate(String(q.at).slice(0,10)))}</p>${li('Approved',q.ok,'var(--ok)')}${li('Not approved',q.no,'var(--acc)')}${q.note?`<p style="margin:0 0 10px"><b>Remark:</b> ${esc(q.note)}</p>`:''}<div class="acts"><button id="trx">Close</button><button class="pri" id="tre">Edit my details</button></div>`;
     $('trx').onclick=closeD;$('tre').onclick=tEdit}
@@ -2064,26 +2064,27 @@ function openTreq(sid){if(!canEdit(sid)||pvWait())return;if(TR.err)trOff();trLis
 function trFill(){
   const bx=$('trbox');if(!bx)return;
   if(TR.err){bx.innerHTML=`<div class="empty">${TR.err==='permission-denied'?'Firebase is not allowing this yet. The new rules need to be published.':'Could not load the requests. Check the internet.'}</div>`;return}if(!TR.ready){bx.innerHTML='<div class="empty">Loading…</div>';return}
-  const L=trAll();if(!L.length){bx.innerHTML=empty('No requests','When a teacher asks to change their details, it will show here for your approval.');return}
-  bx.innerHTML=`<p class="help" style="margin-top:0">Tap a name to see the changes and approve or reject them.</p><div class="list">${L.map(z=>`<button class="row" data-trq="${esc(z.id)}"><div class="av" style="border-radius:50%">${avH(z.x)}</div><div class="m"><b>${esc(z.x.name)}</b><small>${esc(trRows(z.q,z.x).map(w=>w.l).join(', ')||'No difference now')}</small></div><small>${esc(fdate(String(z.q.at).slice(0,10)))}</small></button>`).join('')}</div>`;
+  const L=trAll();if(!L.length){bx.innerHTML=empty('No requests','When a teacher asks to change their details or sends E-Content, it will show here for your approval.');return}
+  bx.innerHTML=`<p class="help" style="margin-top:0">Tap a name to see the changes and approve or reject them.</p><div class="list">${L.map(z=>`<button class="row" data-trq="${esc(z.id)}"><div class="av" style="border-radius:50%">${avH(z.x)}</div><div class="m"><b>${esc(z.x.name)}</b><small>${esc([...trRows(z.q,z.x).map(w=>w.l),...ecReq(z.q).map(ecLbl)].join(', ')||'No difference now')}</small></div><small>${esc(fdate(String(z.q.at).slice(0,10)))}</small></button>`).join('')}</div>`;
   bx.querySelectorAll('[data-trq]').forEach(b=>b.onclick=()=>trOne(b.dataset.trq));
 }
 function trOne(id){
-  const sid=TR.sid,z=trAll().find(y=>y.id===id);if(!z)return openTreq(sid);const x=z.x,R=trRows(z.q,x);
+  const sid=TR.sid,z=trAll().find(y=>y.id===id);if(!z)return openTreq(sid);const x=z.x,R=trRows(z.q,x),EL=ecReq(z.q).map(e=>({k:'ec:'+e.id,l:ecLbl(e),e,had:S.econ.some(o=>ytId(o.link)===ytId(e.link))})),N=R.length+EL.length;
   const dup=R.find(w=>w.k==='empid'&&w.b&&S.staff.some(s=>s.id!==id&&normE(s.empid)===normE(w.b)));
   $('dt').textContent=x.name;
-  $('dbody').innerHTML=`<p class="help" style="margin-top:0">Asked on ${esc(fdate(String(z.q.at).slice(0,10)))}. Check each change with the record. Remove the tick from anything that is not correct.</p>
-   <div class="list">${R.map(w=>`<label class="row" style="cursor:pointer"><input type="checkbox" data-trk="${w.k}" checked style="width:22px;height:22px;flex:none"><div class="m">${trLine(w)}</div></label>`).join('')||'<div class="empty">The record already has these details.</div>'}</div>
+  $('dbody').innerHTML=`<p class="help" style="margin-top:0">Asked on ${esc(fdate(String(z.q.at).slice(0,10)))}. ${EL.length?'Watch each video before you approve it. Approved lessons are shown to everyone. ':''}${R.length?'Check each change with the record. ':''} Remove the tick from anything that is not correct.</p>
+   <div class="list">${R.map(w=>`<label class="row" style="cursor:pointer"><input type="checkbox" data-trk="${w.k}" checked style="width:22px;height:22px;flex:none"><div class="m">${trLine(w)}</div></label>`).join('')+EL.map(w=>`<div class="row"><input type="checkbox" data-trk="${esc(w.k)}" aria-label="${esc(w.l)}" ${w.had?'disabled':'checked'} style="width:22px;height:22px;flex:none"><div class="m">${ecLine(w.e)}${w.had?'<br><b style="color:var(--acc)">This video is already in E-Content.</b>':''}</div></div>`).join('')||'<div class="empty">The record already has these details.</div>'}</div>
    ${dup?'<p class="err" style="margin-top:10px">Another staff member already has this employee ID.</p>':''}
    <div style="margin-top:12px">${field({k:'trn',l:'Remark for the teacher (optional)',t:'text'})}</div><p class="err" id="trer"></p>
-   <div class="acts"><button id="trb">Back</button><button class="dan" id="trno">Reject all</button><button class="pri" id="trok">${R.length?'Approve ticked':'Close request'}</button></div>`;
+   <div class="acts"><button id="trb">Back</button><button class="dan" id="trno">Reject all</button><button class="pri" id="trok">${N?'Approve ticked':'Close request'}</button></div>`;
   $('f_trn').maxLength=200;$('trb').onclick=()=>openTreq(sid);
   const run=async ks=>{const now=trAll().find(y=>y.id===id),er=$('trer');if(!now||now.q.at!==z.q.at){toast('The teacher changed this request. Please check it again.');return now?trOne(id):openTreq(sid)}
-    $('trok').disabled=$('trno').disabled=true;er.textContent='';const at=new Date().toISOString(),yes=R.filter(w=>ks.includes(w.k)),no=R.filter(w=>!ks.includes(w.k)),cur=S.staff.find(s=>s.id===id);
+    $('trok').disabled=$('trno').disabled=true;er.textContent='';const at=new Date().toISOString(),yes=R.filter(w=>ks.includes(w.k)),no=R.filter(w=>!ks.includes(w.k)),ey=EL.filter(w=>!w.had&&ks.includes(w.k)),en=EL.filter(w=>!ey.includes(w)),cur=S.staff.find(s=>s.id===id);
     try{if(yes.length){const it={...cur,...Object.fromEntries(yes.map(w=>[w.k,w.b])),tupd:at,updated:at};if(it.desig!=='Teacher')it.tcat='';if(it.desig!=='Any other')it.desigx='';await db.doc('staff/'+id).set(it)}
-      await FB.trDone(sid,id,cur.tlog,{st:'done',ok:yes.map(w=>w.l),no:no.map(w=>w.l),note:$('f_trn').value.trim(),at});toast(yes.length?'Approved. The record is updated.':R.length?'Rejected':'Closed');openTreq(sid)}
+      for(const w of ey)await db.doc('econ/'+w.e.id).set({...w.e,school:sid,tid:id,teacher:cur.name,desig:dsg(cur)||'',at,updated:at});
+      await FB.trDone(sid,id,cur.tlog,{st:'done',ok:[...yes,...ey].map(w=>w.l),no:[...no,...en].map(w=>w.l),note:$('f_trn').value.trim(),at});toast(ey.length?'Approved. The lesson is in E-Content now.':yes.length?'Approved. The record is updated.':N?'Rejected':'Closed');openTreq(sid)}
     catch(e){console.warn(e);$('trok').disabled=$('trno').disabled=false;er.textContent=e&&e.code==='permission-denied'?'Not allowed. The new Firebase rules may not be published yet.':'Could not save. Check the internet and try again.'}};
-  $('trok').onclick=()=>{const ks=[...$('dbody').querySelectorAll('[data-trk]:checked')].map(c=>c.dataset.trk);if(R.length&&!ks.length){$('trer').textContent='Nothing is ticked. Tap “Reject all” to refuse the whole request.';return}
+  $('trok').onclick=()=>{const ks=[...$('dbody').querySelectorAll('[data-trk]:checked')].map(c=>c.dataset.trk);if(N&&!ks.length){$('trer').textContent='Nothing is ticked. Tap “Reject all” to refuse the whole request.';return}
     if(ks.includes('desig')&&R.find(w=>w.k==='desig').b==='Any other'&&!ks.includes('desigx')&&!x.desigx){$('trer').textContent='Tick “Write the designation” too, because the designation is “Any other”.';return}run(ks)};
   $('trno').onclick=()=>run([]);openD();
 }
@@ -2786,21 +2787,37 @@ const ytId=u=>{const m=String(u||'').match(/(?:youtu\.be\/|youtube\.com\/(?:watc
 const ecCls=c=>c==='KG'?'KG':'Class '+c;
 let ecF={cls:'all',sub:'all',q:''};
 const ecTile=()=>`<button data-econ="1" style="--c:#e03131;position:relative"><i>${svg('play')}</i>E&#8209;Content${S.econ.length?`<sup>${S.econ.length}</sup>`:''}</button>`;
+/* a teacher's lesson waits inside the same request the school already approves (treq); the school's login then saves it in E-Content */
+const ecOne=o=>Object.fromEntries(['id','cls','subject','lesson','topic','desc','at'].map(k=>[k,String(o?.[k]??'').slice(0,600)]).concat([['link',ytId(o?.link)?'https://youtu.be/'+ytId(o.link):'']]));
+const ecReq=q=>{try{const L=JSON.parse(JSON.parse(q.j)._ec||'[]');return (Array.isArray(L)?L:[]).map(ecOne).filter(e=>e.id&&e.topic&&e.link)}catch(e){return []}};
+const ecWait=()=>{const q=meT()?.req;return q&&q.st==='wait'?ecReq(q):[]};
+const ecLbl=e=>'E-Content: '+(e.topic.length>60?e.topic.slice(0,60)+'…':e.topic);
+const ecLine=e=>`<b>E-Content: ${esc(e.topic)}</b><br><span class="help" style="margin:0">${esc([ecCls(e.cls),e.subject,e.lesson].filter(Boolean).join(' · '))}</span>${e.desc?`<br><span style="font-size:14px;white-space:pre-wrap">${esc(e.desc)}</span>`:''}<br><a href="${esc(e.link)}" target="_blank" rel="noopener" style="font-weight:700;color:#e03131;text-decoration:none">▶ Watch on YouTube</a>`;
+const ecMineT=()=>{const m=meT();return m?S.econ.filter(e=>e.tid===m.id):[]};
+async function ecPut(L){ // change the teacher's waiting lessons, keeping any waiting change of details
+  const q=meT().req;let ch={};if(q&&q.st==='wait')try{ch=JSON.parse(q.j)}catch(e){}
+  delete ch._ec;if(L.length)ch._ec=JSON.stringify(L);
+  if(JSON.stringify(ch).length>3500)throw {code:'ezt/full'};
+  if(Object.keys(ch).length)await FB.trSend(ch);else await FB.trCancel()}
+function ecNew(){ // newest lessons, shown on the home page and in the school portal
+  const L=S.econ.filter(e=>ytId(e.link)).sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,3);if(!L.length)return '';
+  return `<section class="grp" style="--c:#e03131"><h3>New E-Content</h3><div class="list">${L.map(e=>`<a class="row" href="https://youtu.be/${ytId(e.link)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><img src="https://i.ytimg.com/vi/${ytId(e.link)}/mqdefault.jpg" alt="" loading="lazy" style="width:84px;height:48px;object-fit:cover;border-radius:8px;flex:none;background:#1b1b1b"><div class="m"><b>${esc(e.topic)}</b><small>${esc([ecCls(e.cls),e.subject,e.teacher,sname(e.school)].filter(Boolean).join(' · '))}</small></div></a>`).join('')}</div><div class="acts" style="margin-top:10px"><button data-econ="1">See all E-Content</button></div></section>`}
 const canEc=e=>isAdmin()||(mySid()&&e.school===mySid());
 function openEcon(){
-  const sid=mySid();
+  const sid=mySid(),tc=!!meT()&&!meT().np,own=sid||tc,W=tc?ecWait():[];if(!own)ecF.mine=false;
   const subs=[...new Set(S.econ.map(e=>e.subject).filter(Boolean))].sort();
   $('dt').textContent='E-Content';
   $('dbody').innerHTML=`<p class="help" style="margin-top:0">Video lessons shared by schools of Zone Trehgam. Tap a lesson to watch it on YouTube.</p>
-   ${sid||isAdmin()?`<div class="acts" style="margin-bottom:12px">${sid?'<button id="ecmine">My school\'s videos</button>':''}<button class="pri" id="ecadd">+ Add E-Content</button></div>`:''}
+   ${own||isAdmin()?`<div class="acts" style="margin-bottom:12px">${own?'<button id="ecmine"></button>':''}<button class="pri" id="ecadd">+ Add E-Content</button></div>`:''}
+   ${W.length?`<div class="box" style="margin:0 0 12px"><h4>Waiting for school approval</h4>${W.map(e=>`<div class="row" style="padding:10px 0"><div class="m">${ecLine(e)}</div><button data-ecw="${esc(e.id)}" style="font-size:13px;padding:6px 10px;border-radius:10px;color:#c8371e">Remove</button></div>`).join('')}</div>`:''}
    <div style="display:flex;gap:8px;margin-bottom:8px"><select id="ecc" style="flex:1;min-width:0;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--panel)"><option value="all">All classes</option>${EC_CLS.map(c=>`<option value="${c}" ${ecF.cls===c?'selected':''}>${ecCls(c)}</option>`).join('')}</select>
    <select id="ecs" style="flex:1;min-width:0;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--panel)"><option value="all">All subjects</option>${subs.map(c=>`<option value="${esc(c)}" ${ecF.sub===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
    <input class="search" id="ecq" type="search" placeholder="Search topic, teacher, school" value="${esc(ecF.q)}" style="margin-bottom:10px">
    <p class="help" id="ecn"></p><div id="eclist"></div>`;
   const fill=()=>{const q=ecF.q.toLowerCase();
-    const L=S.econ.filter(e=>(ecF.cls==='all'||e.cls===ecF.cls)&&(ecF.sub==='all'||e.subject===ecF.sub)&&(ecF.mine?e.school===sid:true)&&(!q||[e.topic,e.teacher,sname(e.school),e.subject,e.desc].join(' ').toLowerCase().includes(q)))
+    const L=S.econ.filter(e=>(ecF.cls==='all'||e.cls===ecF.cls)&&(ecF.sub==='all'||e.subject===ecF.sub)&&(ecF.mine?(tc?e.tid===meT()?.id:e.school===sid):true)&&(!q||[e.topic,e.teacher,sname(e.school),e.subject,e.desc].join(' ').toLowerCase().includes(q)))
       .sort((a,b)=>String(b.at).localeCompare(String(a.at)));
-    $('ecn').textContent=`${L.length} lesson${L.length===1?'':'s'}${ecF.mine?' from your school':''}`;
+    $('ecn').textContent=`${L.length} lesson${L.length===1?'':'s'}${ecF.mine?(tc?' of yours':' from your school'):''}`;
     $('eclist').innerHTML=L.length?L.map(e=>{const id=ytId(e.link);return `<div style="border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:12px;background:var(--panel)">
       <a href="${esc(e.link)}" target="_blank" rel="noopener" style="display:block;position:relative;aspect-ratio:16/9;background:#1b1b1b;text-decoration:none">
        ${id?`<img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block" onerror="this.remove()">`:''}
@@ -2812,23 +2829,24 @@ function openEcon(){
        ${e.desc?`<p style="margin:6px 0 0;font-size:14px;white-space:pre-wrap">${esc(e.desc)}</p>`:''}
        <div style="display:flex;gap:8px;margin-top:10px;align-items:center"><a href="${esc(e.link)}" target="_blank" rel="noopener" style="font-weight:700;color:#e03131;text-decoration:none">▶ Watch on YouTube</a><span style="flex:1"></span>
        ${canEc(e)?`<button data-ece="${esc(e.id)}" style="font-size:13px;padding:6px 10px;border-radius:10px">Edit</button><button data-ecd="${esc(e.id)}" style="font-size:13px;padding:6px 10px;border-radius:10px;color:#c8371e">Delete</button>`:''}</div></div></div>`}).join('')
-      :`<div class="empty">${S.econ.length?'No lessons match.':'No E-Content added yet.'+(sid?' Tap “Add E-Content” to share your school\'s first video lesson.':' Schools can add video lessons after logging in.')}</div>`;
+      :`<div class="empty">${ecF.mine&&tc?'None of your lessons are published yet. Tap “Add E-Content” to send one to your school.':S.econ.length?'No lessons match.':'No E-Content added yet.'+(sid?' Tap “Add E-Content” to share your school\'s first video lesson.':' Schools can add video lessons after logging in.')}</div>`;
     $('eclist').querySelectorAll('[data-ece]').forEach(b=>b.onclick=()=>ecForm(b.dataset.ece));
     $('eclist').querySelectorAll('[data-ecd]').forEach(b=>b.onclick=()=>{const e=S.econ.find(x=>x.id===b.dataset.ecd);confirmD('Delete lesson',`“${esc(e.topic)}” will be removed from E-Content.`,'Delete',()=>{remove('econ',e.id);toast('Deleted');openEcon()},openEcon)})};
   $('ecc').onchange=e=>{ecF.cls=e.target.value;fill()};$('ecs').onchange=e=>{ecF.sub=e.target.value;fill()};$('ecq').oninput=e=>{ecF.q=e.target.value;fill()};
+  $('dbody').querySelectorAll('[data-ecw]').forEach(b=>b.onclick=()=>confirmD('Remove this lesson?','It will not be sent to your school.','Remove',async()=>{try{await ecPut(ecWait().filter(x=>x.id!==b.dataset.ecw));toast('Removed')}catch(x){toast('Could not remove. Check the internet.')}openEcon()},openEcon));
   if($('ecadd'))$('ecadd').onclick=()=>ecForm();
-  if($('ecmine')){$('ecmine').setAttribute('aria-pressed',!!ecF.mine);$('ecmine').textContent=ecF.mine?'Show all schools':'My school\'s videos';$('ecmine').onclick=()=>{ecF.mine=!ecF.mine;openEcon()}}
+  if($('ecmine')){$('ecmine').setAttribute('aria-pressed',!!ecF.mine);$('ecmine').textContent=ecF.mine?'Show all schools':tc?'My videos':'My school\'s videos';$('ecmine').onclick=()=>{ecF.mine=!ecF.mine;openEcon()}}
   fill();openD();
 }
 function ecForm(id){
   const e0=id?S.econ.find(x=>x.id===id):null;if(e0&&!canEc(e0))return;
-  const sid=mySid();if(!sid&&!isAdmin())return;
+  const m=meT(),sid=mySid()||(m&&!m.np?m.sid:null);if(!sid&&!isAdmin())return;
   const sch=e0?.school||sid||'';
   const tNames=S.staff.filter(x=>x.school===(sch||sid)).map(x=>x.name).sort();
   $('dt').textContent=e0?'Edit E-Content':'Add E-Content';
-  $('dbody').innerHTML=`<form id="ecf">
+  $('dbody').innerHTML=`<form id="ecf">${m?'<p class="help" style="margin-top:0">Your lesson goes to your school first. After approval, everyone can see it.</p>':''}
    ${sid?`<label class="f"><span>Name of school</span><input value="${esc(sname(sid))}" disabled></label>`:field({k:'ecsch',l:'Name of school',t:'select',o:schoolOpts(),req:1},sch)}
-   <div class="two">${field({k:'ecteach',l:'Name of teacher',t:'text',req:1,dl:tNames},e0?.teacher||'')}${field({k:'ecdesig',l:'Designation (optional)',t:'text',dl:['Teacher','Master','Lecturer','Headmaster','Principal']},e0?.desig||'')}</div>
+   <div class="two">${m?[['Name of teacher',m.rec.name],['Designation',dsg(m.rec)]].map(([l,v])=>`<label class="f"><span>${l}</span><input value="${esc(v||'')}" disabled></label>`).join(''):field({k:'ecteach',l:'Name of teacher',t:'text',req:1,dl:tNames},e0?.teacher||'')+field({k:'ecdesig',l:'Designation (optional)',t:'text',dl:['Teacher','Master','Lecturer','Headmaster','Principal']},e0?.desig||'')}</div>
    <div class="two">${field({k:'eccls',l:'Class',t:'select',o:[['',''],...EC_CLS.map(c=>[c,ecCls(c)])],req:1},e0?.cls||'')}${field({k:'ecsub',l:'Subject',t:'text',req:1,dl:EC_SUB},e0?.subject||'')}</div>
    ${field({k:'eclesson',l:'Lesson / chapter (optional)',t:'text'},e0?.lesson||'')}
    ${field({k:'ectopic',l:'Topic',t:'text',req:1},e0?.topic||'')}
@@ -2836,14 +2854,20 @@ function ecForm(id){
    <p class="help" style="margin-top:-6px">On YouTube tap <b>Share → Copy link</b> and paste it here.</p>
    ${field({k:'ecdesc',l:'About this video (optional)',t:'textarea'},e0?.desc||'')}
    <p class="err" id="ecerr"></p>
-   <div class="acts"><button type="button" id="ecx">Cancel</button><button class="pri">${e0?'Save':'Share E-Content'}</button></div></form>`;
+   <div class="acts"><button type="button" id="ecx">Cancel</button><button class="pri" id="ecs1">${e0?'Save':m?'Send for approval':'Share E-Content'}</button></div></form>`;
   $('f_eclink').placeholder='https://youtu.be/…';
+  if(m){$('f_ectopic').maxLength=150;$('f_eclesson').maxLength=150;$('f_ecsub').maxLength=60;$('f_ecdesc').maxLength=500}
   $('ecx').onclick=openEcon;
-  $('ecf').onsubmit=ev=>{ev.preventDefault();const v=k=>($('f_'+k)?.value||'').trim();
+  $('ecf').onsubmit=async ev=>{ev.preventDefault();const v=k=>($('f_'+k)?.value||'').trim();
     const link=v('eclink');const yid=ytId(link);
     if(!/^https:\/\//i.test(link)||!yid){$('ecerr').textContent='Please paste a correct YouTube video link (youtube.com or youtu.be).';return}
     const school=sid||v('ecsch');if(!school){$('ecerr').textContent='Choose the school.';return}
     if(S.econ.some(x=>x.id!==e0?.id&&ytId(x.link)===yid)){$('ecerr').textContent='This video has already been added to E-Content.';return}
+    if(m){const W=ecWait(),bt=$('ecs1');if(W.some(x=>ytId(x.link)===yid)){$('ecerr').textContent='You have already sent this video. It is waiting for approval.';return}
+      bt.disabled=true;bt.textContent='Sending…';$('ecerr').textContent='';
+      try{await ecPut([...W,ecOne({id:uid(),cls:v('eccls'),subject:v('ecsub'),lesson:v('eclesson'),topic:v('ectopic'),link,desc:v('ecdesc'),at:new Date().toISOString()})])}
+      catch(x){console.warn(x);if($('ecerr')){bt.disabled=false;bt.textContent='Send for approval';$('ecerr').textContent=x&&x.code==='ezt/full'?'Too many requests are waiting. Ask your school to approve them, then send this one.':x&&x.code==='permission-denied'?'This was not accepted. Sign out, log in again and try once more.':'Could not send. Check the internet and try again.'}return}
+      toast('Sent to your school for approval');openEcon();return}
     save('econ',{...(e0||{}),id:e0?.id||uid(),school,teacher:v('ecteach'),desig:v('ecdesig'),cls:v('eccls'),subject:v('ecsub'),lesson:v('eclesson'),topic:v('ectopic'),link,desc:v('ecdesc'),at:e0?.at||new Date().toISOString()});
     toast(e0?'Saved':'E-Content shared');ecF.mine=false;openEcon()};
   openD();
@@ -3826,7 +3850,7 @@ function vHome(){
   const k=n=>n.toLocaleString('en-IN');
   const guest=!sess;
   return zeoCard()+sumCard(guest?'Welcome':greet()+', Admin',longDate(),[[k(S.schools.length),'Schools'],[k(S.staff.length),'Staff'],[k(stu),'Students'],[k(S.staff.filter(x=>TEACH.includes(x.desig)).length),'Teachers']],guest?logRow():'')+
-  stuCard(S.schools)+
+  stuCard(S.schools)+ecNew()+
   grp('Main sections',C.red,[
     tile('data-go="schools"','schools','Govt Schools',C.red,S.schools.filter(s=>!isPvt(s)).length),
     tile('data-pvt="1"','schools','Private Schools','#7048e8',S.schools.filter(isPvt).length),
@@ -3891,8 +3915,8 @@ function vMyHome(){
   const res=[...(s.res||[])].sort((a,b)=>num(b.year)-num(a.year))[0];
   const sid=esc(s.id);const T=(sub,ic,l,c,b)=>tile(`data-sch="${sid}" data-sub="${sub}"`,ic,l,c,b);
   const todo=s.pending||!s.cat?`<button class="banner" data-do="prof" style="background:var(--acc)">${svg('pen').replace('<svg','<svg width="28" height="28"')}<div class="m"><b>Complete your school profile</b><small>Add your school's name, sub-section, location and contact details</small></div>›</button>`:'';
-  return hoiCard(s)+todo+(nq?`<button class="banner" data-treq="1" style="background:#d27a14">${svg('pen').replace('<svg','<svg width="28" height="28"')}<div class="m"><b>${nq} teacher request${nq===1?'':'s'} to approve</b><small>Teachers asked to change their details</small></div>›</button>`:'')+sumCard(s.name,`${s.cat?catName(s.cat)+' School':'Sub-section not set'} · UDISE ${s.udise||'—'}`,[[studs(s),'Students'],[staff.filter(x=>TEACH.includes(x.desig)).length,'Teachers'],[num(s.bld?.rooms)||'—','Rooms'],[res&&num(res.appeared)?Math.round(num(res.passed)/num(res.appeared)*100)+'%':'—','Pass rate']])+
-  stuCard([s])+
+  return hoiCard(s)+todo+(nq?`<button class="banner" data-treq="1" style="background:#d27a14">${svg('pen').replace('<svg','<svg width="28" height="28"')}<div class="m"><b>${nq} teacher request${nq===1?'':'s'} to approve</b><small>Changes of details or E-Content sent by teachers</small></div>›</button>`:'')+sumCard(s.name,`${s.cat?catName(s.cat)+' School':'Sub-section not set'} · UDISE ${s.udise||'—'}`,[[studs(s),'Students'],[staff.filter(x=>TEACH.includes(x.desig)).length,'Teachers'],[num(s.bld?.rooms)||'—','Rooms'],[res&&num(res.appeared)?Math.round(num(res.passed)/num(res.appeared)*100)+'%':'—','Pass rate']])+
+  stuCard([s])+ecNew()+
   grp('Add school details',C.green,[
     tile('data-sz="add"','userplus','Add student',C.green),
     tile('data-sz="bulk"','bulk','Bulk upload students',C.green),
@@ -4728,7 +4752,7 @@ function act(d){
   if(d.tt&&mySid()){openTT(mySid());return}
   if(d.ttall&&isAdmin()){TTC=null;openTTSchools();return}
   if(d.treq&&mySid()){openTreq(mySid());return}
-  if(d.tch&&isT()){if(meT()?.np){tPin();return}({me:tMe,req:tReq,edit:tEdit,pw:()=>tPin(),tt:tTime,as:tAssign,trn:tTrn,xf:()=>tXfer()}[d.tch]||(()=>{}))();return}
+  if(d.tch&&isT()){if(meT()?.np){tPin();return}({me:tMe,req:tReq,edit:tEdit,pw:()=>tPin(),tt:tTime,as:tAssign,trn:tTrn,xf:()=>tXfer(),ec:()=>ecForm(),ecm:()=>{ecF={cls:'all',sub:'all',q:'',mine:true};openEcon()}}[d.tch]||(()=>{}))();return}
   if(d.meetset){openMeetSet();return}
   if(d.suggadm){openSuggAdmin();return}
   if(d.est){ui.estView=d.est;ui.q='';render();return}
