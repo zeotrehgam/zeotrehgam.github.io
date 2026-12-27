@@ -257,6 +257,7 @@ table.t{width:100%;border-collapse:collapse;font-size:15px}
 .fs>h4{margin:0;display:flex;align-items:center;gap:12px;padding:12px 14px;font-size:17px;line-height:1.2;background:color-mix(in srgb,var(--c) 13%,var(--panel))}
 .fs>h4 i{width:38px;height:38px;flex:none;border-radius:12px;background:var(--c);color:#fff;display:grid;place-items:center}.fs>h4 i svg{width:22px;height:22px}
 .fs>div{padding:14px 14px 4px}
+.rq{color:#c8371e}.rqm{display:block;color:#c8371e;font-weight:600;font-size:13px;margin-top:4px}.f.bad input,.f.bad select,.f.bad .seg{outline:2px solid #c8371e;outline-offset:1px;border-radius:10px}
 .vtf>.sp,.vtf section.fs:not(:first-of-type),.vtf section.fs:first-of-type>div>:not(.vtk){display:none}
 .sp{display:flex;gap:14px;align-items:center;margin-bottom:16px;padding:14px;border-radius:18px;background:var(--acc2)}
 .sp>div:first-child{background:var(--panel)!important;border:3px solid var(--panel);box-shadow:0 2px 10px #0003}
@@ -854,7 +855,7 @@ function openForm(col,item,back){
     save(col,o);toast('Saved');back?back():closeD()},
     !isNew&&canDel(col,item)?()=>confirmD('Delete this record?',`“${esc(item.name||item.head||sname(item.school))}” will be removed for everyone. This can't be undone.`,'Delete',()=>{remove(col,item.id);toast('Deleted');back?back():closeD()},()=>openForm(col,item,back)):null,back);
   if(col==='schools')clsBox(item);
-  if(col==='staff'){staffMore(item);vtUI(item,isNew);staffPhotoUI(item);if(!isAdmin()){declBox(()=>`I, <b>${esc(($('f_name')?.value||'').trim()||'the staff member')}</b>, certify that the information submitted is correct and up-to-date. If any discrepancy is found in this information, I shall be personally responsible.`);$('frm').querySelector('.acts .pri').textContent=isNew?'Save':'Update'}}
+  if(col==='staff'){staffMore(item);vtUI(item,isNew);staffPhotoUI(item);mustUI(item);if(!isAdmin()){declBox(()=>`I, <b>${esc(($('f_name')?.value||'').trim()||'the staff member')}</b>, certify that the information submitted is correct and up-to-date. If any discrepancy is found in this information, I shall be personally responsible.`);$('frm').querySelector('.acts .pri').textContent=isNew?'Save':'Update'}}
 }
 
 /* ---------- staff service details: stay period, deployment, last postings ---------- */
@@ -904,6 +905,39 @@ function vtUI(item,isNew){
   $('f_desigx').addEventListener('input',sync);
   d.addEventListener('change',sync);sync();
 }
+/* ---------- compulsory boxes in the staff form ----------
+   Not compulsory: Subject in PG, Date of promotion, Additional assignments, 5th Zone, second and third last posting, photo. */
+const LP0=['lp-school-0','lp-zone-0','lp-desig-0','lp-from-0','lp-to-0'];
+const MUST=['name','desig','tcat','desigx','trade','vtco','vtjoin','vtres','vtphone','empid','phone','dob','qual','subject','res','tehsil','rdist','pin','epic','doa','pens','doj','status','section','post','parent','parentx','pzone','pdist','wfrom','fifthsch',...LP0];
+function mustUI(item){
+  const frm=$('frm');if(!frm||!$('f_desig'))return;frm.noValidate=true;
+  const box=k=>$('f_'+k)?.closest('.f');
+  const need=k=>{const d=$('f_desig').value,con=($('f_status')?$('f_status').value:item?.status)==='Contractual'||d==='Contractual';
+    if(k==='subject')return TEACH.includes(d)||d==='Teacher (attached)'; // office and other staff have no subject
+    if(k==='empid'||k==='pens')return !con; // contractual staff have no Employee ID, GPF or NPS
+    if(LP0.includes(k))return !$('nopost')?.checked;
+    return true};
+  const mark=()=>MUST.forEach(k=>{const b=box(k);if(!b)return;const t=b.querySelector('span');let st=t.querySelector('.rq');
+    if(!st){if(/\*\s*$/.test(t.textContent))return;st=document.createElement('b');st.className='rq';st.textContent=' *';t.append(st)}st.hidden=!need(k)});
+  const clear=b=>{b.classList.remove('bad');b.querySelector('.rqm')?.remove()};
+  if($('postbox')){const h=document.createElement('label');h.style.cssText='display:flex;gap:10px;align-items:center;margin:0 0 12px;font-size:14.5px;cursor:pointer';
+    h.innerHTML=`<input type="checkbox" id="nopost" style="width:22px;height:22px;flex:none" ${item?.nopost==='Yes'?'checked':''}><span>This is the first posting (no earlier posting)</span>`;
+    $('postbox').before(h);const f=()=>{$('postbox').hidden=$('nopost').checked};$('nopost').onchange=f;f()}
+  mark();
+  const upd=e=>{const b=e.target.closest('.f');if(b)clear(b);mark();frm.querySelectorAll('.f.bad').forEach(b=>{if(!b.getClientRects().length)clear(b)})};
+  frm.addEventListener('input',upd);frm.addEventListener('change',upd);
+  frm.addEventListener('submit',e=>{
+    frm.querySelectorAll('.f.bad').forEach(clear);const L=[];
+    const say=(b,m)=>{b.classList.add('bad');b.insertAdjacentHTML('beforeend',`<small class="rqm">${m}</small>`);L.push(b)};
+    MUST.forEach(k=>{const x=$('f_'+k),b=box(k);if(x&&b&&!x.disabled&&b.getClientRects().length&&need(k)&&!x.value.trim())say(b,x.tagName==='SELECT'?'Please select this.':'Please fill this.')});
+    frm.querySelectorAll('input[type=date]').forEach(x=>{const b=x.closest('.f');if(x.validity.badInput&&b.getClientRects().length&&!b.classList.contains('bad'))say(b,'Please complete this date.')});
+    if(!L.length)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    L.sort((a,b)=>a.compareDocumentPosition(b)&4?-1:1);const N=L.map(b=>b.querySelector('span').textContent.replace(/\s*\*\s*$/,'')+(b.closest('.po')?' (last posting)':''));
+    $('ferr').textContent=(N.length===1?'1 compulsory box is':N.length+' compulsory boxes are')+' not filled: '+N.join(', ')+'.';
+    toast(N.length===1?'Please fill: '+N[0]:'Please fill the '+N.length+' boxes shown in red');
+    L[0].scrollIntoView({block:'center',behavior:'smooth'})},true);
+}
 function staffFix(o){
   if(!isVT(o)){if(o.trade)o.trade='';if(o.vtco)o.vtco=''}
   if(isShort(o)){o.tcat=o.desigx='';o.status=o.status||'Regular';return o.wfrom&&o.wfrom>today()?'The date of joining can\'t be in the future.':''}
@@ -923,7 +957,8 @@ function staffFix(o){
   if(o.wfrom&&o.wfrom>today())return '“Working here from” can\'t be a future date.';
   if(o.doj&&o.wfrom&&o.wfrom<o.doj)return '“Working here from” can\'t be before the date of joining the department.';
   if(o.doj&&o.dop&&o.dop<o.doj)return 'The date of promotion can\'t be before the date of joining.';
-  const L=stPost.filter(p=>p.school||p.desig||p.zone||p.from||p.to);
+  o.nopost=$('nopost')?.checked?'Yes':'';
+  const L=o.nopost?[]:stPost.filter(p=>p.school||p.desig||p.zone||p.from||p.to);
   for(const p of L){if(!p.school)return 'Write the school or office for every last posting.';if(p.from&&p.to&&p.to<p.from)return 'Last posting at '+p.school+': the “to” date is before the “from” date.'}
   o.posts=L;return '';
 }
@@ -1996,7 +2031,7 @@ function tEdit(){
     toast('Sent to your school for approval');tReq()});
   $('frm').querySelector('.pri').textContent='Send for approval';retBox();
   declBox(()=>`I, <b>${esc(($('f_name')?.value||x.name||'').trim())}</b>, certify that the information submitted by me is correct and up-to-date. If any discrepancy is found in this information, I shall be personally responsible.`);
-  const hid=(k,h)=>$('f_'+k).closest('.f').hidden=h,sync=()=>{hid('tcat',$('f_desig').value!=='Teacher');hid('desigx',$('f_desig').value!=='Any other');hid('fifthsch',$('f_fifth').value!=='Yes')};$('f_desig').onchange=$('f_fifth').onchange=sync;sync();vtUI({...x,...(q?trJ(q):{})},false);
+  const hid=(k,h)=>$('f_'+k).closest('.f').hidden=h,sync=()=>{hid('tcat',$('f_desig').value!=='Teacher');hid('desigx',$('f_desig').value!=='Any other');hid('fifthsch',$('f_fifth').value!=='Yes')};$('f_desig').onchange=$('f_fifth').onchange=sync;sync();vtUI({...x,...(q?trJ(q):{})},false);mustUI(x);
   $('frm').insertAdjacentHTML('afterbegin','<p class="help" style="margin-top:0">Your record changes only after your school approves.</p>');
 }
 function tReq(){ // the teacher sees what is waiting, or what the school decided
