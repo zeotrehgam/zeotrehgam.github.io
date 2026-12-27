@@ -2799,7 +2799,7 @@ async function ecPut(L){ // change the teacher's waiting lessons, keeping any wa
   delete ch._ec;if(L.length)ch._ec=JSON.stringify(L);
   if(JSON.stringify(ch).length>3500)throw {code:'ezt/full'};
   if(Object.keys(ch).length)await FB.trSend(ch);else await FB.trCancel()}
-function ecNew(){ // newest lessons, shown on the home page and in the school portal
+function ecNew(){ // newest lessons, shown on the home page
   const L=S.econ.filter(e=>ytId(e.link)).sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,3);if(!L.length)return '';
   return `<section class="grp" style="--c:#e03131"><h3>New E-Content</h3><div class="list">${L.map(e=>`<a class="row" href="https://youtu.be/${ytId(e.link)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><img src="https://i.ytimg.com/vi/${ytId(e.link)}/mqdefault.jpg" alt="" loading="lazy" style="width:84px;height:48px;object-fit:cover;border-radius:8px;flex:none;background:#1b1b1b"><div class="m"><b>${esc(e.topic)}</b><small>${esc([ecCls(e.cls),e.subject,e.teacher,sname(e.school)].filter(Boolean).join(' · '))}</small></div></a>`).join('')}</div><div class="acts" style="margin-top:10px"><button data-econ="1">See all E-Content</button></div></section>`}
 const canEc=e=>isAdmin()||(mySid()&&e.school===mySid());
@@ -3916,7 +3916,7 @@ function vMyHome(){
   const sid=esc(s.id);const T=(sub,ic,l,c,b)=>tile(`data-sch="${sid}" data-sub="${sub}"`,ic,l,c,b);
   const todo=s.pending||!s.cat?`<button class="banner" data-do="prof" style="background:var(--acc)">${svg('pen').replace('<svg','<svg width="28" height="28"')}<div class="m"><b>Complete your school profile</b><small>Add your school's name, sub-section, location and contact details</small></div>›</button>`:'';
   return hoiCard(s)+todo+(nq?`<button class="banner" data-treq="1" style="background:#d27a14">${svg('pen').replace('<svg','<svg width="28" height="28"')}<div class="m"><b>${nq} teacher request${nq===1?'':'s'} to approve</b><small>Changes of details or E-Content sent by teachers</small></div>›</button>`:'')+sumCard(s.name,`${s.cat?catName(s.cat)+' School':'Sub-section not set'} · UDISE ${s.udise||'—'}`,[[studs(s),'Students'],[staff.filter(x=>TEACH.includes(x.desig)).length,'Teachers'],[num(s.bld?.rooms)||'—','Rooms'],[res&&num(res.appeared)?Math.round(num(res.passed)/num(res.appeared)*100)+'%':'—','Pass rate']])+
-  stuCard([s])+ecNew()+
+  stuCard([s])+
   grp('Add school details',C.green,[
     tile('data-sz="add"','userplus','Add student',C.green),
     tile('data-sz="bulk"','bulk','Bulk upload students',C.green),
